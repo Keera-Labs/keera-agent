@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import { useHttp } from '@inertiajs/vue3'
 import { ref, watch } from 'vue'
 import type { Project } from '@/types/type'
+import { errorMessage, throwValidationError } from '@/utils/http'
 
 const props = defineProps<{ project: Project }>()
 const emit = defineEmits<{ close: []; updated: [project: Project] }>()
@@ -16,20 +18,12 @@ async function handleSubmit() {
     error.value = ''
     loading.value = true
     try {
-        const res = await fetch(`/api/projects/${props.project.id}`, {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ system_prompt: prompt.value.trim() || null }),
-        })
-        const data = await res.json()
-        if (!res.ok) {
-            error.value = data.error ?? 'Something went wrong'
-            return
-        }
-        emit('updated', data as Project)
+        const data = await useHttp<{ system_prompt: string | null }, Project>({ system_prompt: prompt.value.trim() || null })
+            .patch(`/api/projects/${props.project.id}`, { onError: throwValidationError })
+        emit('updated', data)
         emit('close')
-    } catch {
-        error.value = 'Network error'
+    } catch (e) {
+        error.value = errorMessage(e, 'Something went wrong', 'Network error')
     } finally {
         loading.value = false
     }

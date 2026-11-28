@@ -1,4 +1,4 @@
-import { router, usePage } from '@inertiajs/vue3'
+import { router, useHttp, usePage } from '@inertiajs/vue3'
 import { useQueryCache } from '@pinia/colada'
 import { defineStore, storeToRefs } from 'pinia'
 import { computed, markRaw, onScopeDispose, ref, shallowRef, watch } from 'vue'
@@ -114,9 +114,9 @@ export const useAppLayoutStore = defineStore('appLayout', () => {
         const url = activeProject.value
             ? `/api/projects/${activeProject.value.id}/agent-templates`
             : '/api/agent-templates'
-        fetch(url)
-            .then(r => r.json())
-            .then((templates: AgentTemplate[]) => { agentTemplates.value = templates })
+        useHttp<Record<string, never>, AgentTemplate[]>()
+            .get(url)
+            .then(templates => { agentTemplates.value = templates })
             .catch(() => {})
     }
     watch(activeProjectId, refetchAgentTemplates, { immediate: true })

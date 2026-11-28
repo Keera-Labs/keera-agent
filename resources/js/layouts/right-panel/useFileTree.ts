@@ -1,4 +1,6 @@
+import { useHttp } from '@inertiajs/vue3'
 import { ref, shallowReactive, toValue, type MaybeRefOrGetter } from 'vue'
+import { failedStatus } from '@/utils/http'
 
 export type FileEntry = { name: string; path: string; type: 'dir' | 'file' }
 
@@ -29,9 +31,13 @@ const STATUS_MESSAGES: Record<number, string> = {
 export class ListingError extends Error {}
 
 export async function fetchDirectory(projectId: number, path: string): Promise<Listing> {
-    const res = await fetch(`/api/projects/${projectId}/files?path=${encodeURIComponent(path)}`)
-    if (!res.ok) throw new ListingError(STATUS_MESSAGES[res.status] ?? 'Could not load files')
-    const { entries, truncated } = (await res.json()) as Listing
+    const { entries, truncated } = await useHttp<Record<string, never>, Listing>()
+        .get(`/api/projects/${projectId}/files?path=${encodeURIComponent(path)}`)
+        .catch((error: unknown) => {
+            const status = failedStatus(error)
+            if (status === null) throw error
+            throw new ListingError(STATUS_MESSAGES[status] ?? 'Could not load files')
+        })
     return { entries, truncated }
 }
 

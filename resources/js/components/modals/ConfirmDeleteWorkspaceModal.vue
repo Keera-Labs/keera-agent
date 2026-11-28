@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import { useHttp } from '@inertiajs/vue3'
 import { ref } from 'vue'
 import { cancelBtnClass } from '@/components/ui/styles'
 import type { Workspace } from '@/types/type'
+import { errorMessage, throwValidationError } from '@/utils/http'
 
 const props = defineProps<{ workspace: Workspace }>()
 const emit = defineEmits<{ close: []; deleted: [workspaceId: number] }>()
@@ -9,21 +11,16 @@ const emit = defineEmits<{ close: []; deleted: [workspaceId: number] }>()
 const loading = ref(false)
 const error = ref('')
 
-// Fetches directly (not through useWorkspaces' mutation) to surface the server's error message.
+// Requests directly (not through useWorkspaces' mutation) to surface the server's error message.
 async function handleDelete() {
     loading.value = true
     error.value = ''
     try {
-        const res = await fetch(`/api/workspaces/${props.workspace.id}`, { method: 'DELETE' })
-        if (!res.ok) {
-            const data = await res.json().catch(() => ({}))
-            error.value = data.error ?? 'Failed to delete workspace'
-            return
-        }
+        await useHttp().delete(`/api/workspaces/${props.workspace.id}`, { onError: throwValidationError })
         emit('deleted', props.workspace.id)
         emit('close')
-    } catch {
-        error.value = 'Network error'
+    } catch (e) {
+        error.value = errorMessage(e, 'Failed to delete workspace', 'Network error')
     } finally {
         loading.value = false
     }

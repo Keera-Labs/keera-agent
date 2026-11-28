@@ -41,7 +41,7 @@ async function loadedTree() {
 describe('useFileTree', () => {
     it('loads the project root from the files endpoint', async () => {
         const tree = await loadedTree()
-        expect(fetchMock).toHaveBeenCalledWith('/api/projects/7/files?path=')
+        expect(fetchMock).toHaveBeenCalledWith('/api/projects/7/files?path=', expect.objectContaining({ method: 'GET' }))
         expect(names(tree.visibleRows(''))).toEqual(['.venv', 'app', 'config', 'README.md'])
     })
 
@@ -49,7 +49,7 @@ describe('useFileTree', () => {
         const tree = await loadedTree()
         tree.toggle(dir('app'))
         await flushPromises()
-        expect(fetchMock).toHaveBeenLastCalledWith('/api/projects/7/files?path=app')
+        expect(fetchMock).toHaveBeenLastCalledWith('/api/projects/7/files?path=app', expect.objectContaining({ method: 'GET' }))
         expect(names(tree.visibleRows(''))).toEqual([
             '.venv', 'app', '  __pycache__', '  controllers', '  tasks.py', 'config', 'README.md',
         ])
@@ -114,7 +114,7 @@ describe('useFileTree', () => {
         await tree.refresh()
 
         expect(names(tree.visibleRows(''))).toEqual(['.venv', 'app', '  tasks.py', 'config', 'README.md'])
-        expect(fetchMock).toHaveBeenLastCalledWith('/api/projects/7/files?path=app%2Fcontrollers')
+        expect(fetchMock).toHaveBeenLastCalledWith('/api/projects/7/files?path=app%2Fcontrollers', expect.objectContaining({ method: 'GET' }))
     })
 })
 

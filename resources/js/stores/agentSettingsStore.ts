@@ -1,8 +1,9 @@
-import { router } from '@inertiajs/vue3'
+import { router, useHttp } from '@inertiajs/vue3'
 import { defineStore, storeToRefs } from 'pinia'
 import { computed, ref } from 'vue'
 import { useAppLayoutStore } from '@/stores/appLayoutStore'
 import type { SaveState } from '@/stores/editorSettingsStore'
+import { errorMessage, failedStatus, throwValidationError } from '@/utils/http'
 
 export const MIN_AGENTS = 1
 export const MAX_AGENTS = 100
@@ -30,15 +31,16 @@ export const useAgentSettingsStore = defineStore('agentSettings', () => {
         saveState.value = 'saving'
         error.value = ''
         try {
-            const res = await fetch('/api/global-settings', {
-                method: 'PATCH',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ max_agents_per_project: maxAgents.value }),
+            const data = await useHttp<{ max_agents_per_project: number }, { max_agents_per_project?: number } | null>({
+                max_agents_per_project: maxAgents.value,
             })
-            const data = await res.json().catch(() => ({}))
-            if (!res.ok) throw new Error(data.error ?? 'Could not save the agent limit')
+                .patch('/api/global-settings', { onError: throwValidationError })
+                .catch((e: unknown) => {
+                    if (failedStatus(e) === null) throw e
+                    throw new Error(errorMessage(e, 'Could not save the agent limit'))
+                })
             // Set immediately so the add-agent limit warning updates before the reload lands.
-            maxAgentsPerProject.value = data.max_agents_per_project ?? maxAgents.value
+            maxAgentsPerProject.value = data?.max_agents_per_project ?? maxAgents.value
             draft.value = null
             saveState.value = 'saved'
             router.reload({ only: ['global_settings'] })

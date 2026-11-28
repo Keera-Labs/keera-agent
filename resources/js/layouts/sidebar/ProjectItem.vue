@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { router } from '@inertiajs/vue3'
+import { router, useHttp } from '@inertiajs/vue3'
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import Icon from '@/components/ui/Icon.vue'
 import ProjectDeleteModal from '@/pages/project/ProjectDeleteModal.vue'
@@ -10,6 +10,7 @@ import { useAppLayoutStore } from '@/stores/appLayoutStore'
 import type { Project } from '@/types/type'
 import { placeMenu } from './menuPlacement'
 import type { ProjectColor } from './projectColor'
+import { ignoreFailedResponse } from '@/utils/http'
 
 const props = defineProps<{
     project: Project
@@ -73,7 +74,7 @@ function hide() {
 
 function openDirectory() {
     menuOpen.value = false
-    fetch(`/api/projects/${props.project.id}/open-directory`, { method: 'POST' })
+    useHttp().post(`/api/projects/${props.project.id}/open-directory`).catch(ignoreFailedResponse)
 }
 
 function onClickOutside(e: MouseEvent) {

@@ -1,4 +1,8 @@
+import { useHttp } from '@inertiajs/vue3'
 import { ref } from 'vue'
+import { errorMessage, throwValidationError } from '@/utils/http'
+
+type Permissions = { allow?: string[]; deny?: string[] }
 
 /** Load and save an allow/deny permission pair at `url`; `save` resolves true on success. */
 export function usePermissionsForm(url: string, loadError: string, saveError = 'Something went wrong') {
@@ -8,8 +12,8 @@ export function usePermissionsForm(url: string, loadError: string, saveError = '
     const fetching = ref(true)
     const saving = ref(false)
 
-    fetch(url)
-        .then(r => r.json())
+    useHttp<Record<string, never>, Permissions>()
+        .get(url)
         .then(d => {
             allow.value = d.allow ?? []
             deny.value = d.deny ?? []
@@ -21,21 +25,13 @@ export function usePermissionsForm(url: string, loadError: string, saveError = '
         error.value = ''
         saving.value = true
         try {
-            const res = await fetch(url, {
-                method: 'PATCH',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ allow: allow.value, deny: deny.value }),
-            })
-            const data = await res.json()
-            if (!res.ok) {
-                error.value = data.error ?? saveError
-                return false
-            }
+            const data = await useHttp<{ allow: string[]; deny: string[] }, Permissions>({ allow: allow.value, deny: deny.value })
+                .patch(url, { onError: throwValidationError })
             allow.value = data.allow ?? []
             deny.value = data.deny ?? []
             return true
-        } catch {
-            error.value = 'Network error'
+        } catch (e) {
+            error.value = errorMessage(e, saveError, 'Network error')
             return false
         } finally {
             saving.value = false

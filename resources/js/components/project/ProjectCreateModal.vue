@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import { useHttp } from '@inertiajs/vue3'
 import { ref } from 'vue'
 import Modal from '@/components/ui/Modal.vue'
 import useProjects from '@/queries/projectsQuery'
 import useWorkspaces from '@/queries/workspacesQuery'
 import type { Project } from '@/types/type'
+import { failedFields, throwValidationError } from '@/utils/http'
 
 const LANGUAGES = ['Python', 'TypeScript', 'JavaScript', 'Go', 'Rust', 'Other']
 
@@ -50,32 +52,28 @@ async function submit(close: () => void, createDir = false) {
     error.value = ''
     processing.value = true
     try {
-        const res = await fetch('/api/projects', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                name: name.value,
-                path: path.value,
-                language: language.value,
-                workspace_id: workspaceId.value,
-                create_dir: createDir,
-            }),
-        })
-        const json = await res.json() as Record<string, unknown>
-        if (res.ok) {
-            handleProjectCreated(json as unknown as Project)
-            close()
+        const project = await useHttp<object, Project>({
+            name: name.value,
+            path: path.value,
+            language: language.value,
+            workspace_id: workspaceId.value,
+            create_dir: createDir,
+        }).post('/api/projects', { onError: throwValidationError })
+        handleProjectCreated(project)
+        close()
+    } catch (e) {
+        const fields = failedFields(e)
+        if (!fields) {
+            error.value = 'Network error. Please try again.'
             return
         }
-        const code = (json.error ?? json.detail ?? '') as string
+        const code = (fields.error ?? fields.detail ?? '') as string
         if (code === 'path_not_found' && !createDir) {
-            confirmCreate.value = { expanded: (json.expanded as string | undefined) ?? path.value }
+            confirmCreate.value = { expanded: (fields.expanded as string | undefined) ?? path.value }
             return
         }
         confirmCreate.value = null
         error.value = ERROR_MAP[code] ?? (code || 'Something went wrong.')
-    } catch {
-        error.value = 'Network error. Please try again.'
     } finally {
         processing.value = false
     }

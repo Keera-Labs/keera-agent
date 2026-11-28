@@ -1,7 +1,9 @@
+import { useHttp } from '@inertiajs/vue3'
 import { computed, onScopeDispose, reactive, ref, toValue, watch, type MaybeRefOrGetter } from 'vue'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import type { Project } from '@/types/type'
+import { throwValidationError } from '@/utils/http'
 import { normalizeAgent, type AgentResource, type ProjectAgent } from '@/queries/agentQuery'
 import { playQuestionSound } from '@/composables/useAudio'
 
@@ -389,12 +391,9 @@ export function useTerminalSessions(params: UseTerminalSessionsParams) {
     async function uploadImage(file: File) {
         const project = activeProject.value
         if (!project || !file.type.startsWith('image/')) return
-        const formData = new FormData()
-        formData.append('file', file)
         try {
-            const res = await fetch(`/api/projects/${project.id}/upload-image`, { method: 'POST', body: formData })
-            if (!res.ok) return
-            const { path } = await res.json()
+            const { path } = await useHttp<{ file: File }, { path: string }>({ file })
+                .post(`/api/projects/${project.id}/upload-image`, { onError: throwValidationError })
             const session = sessions.get(project.id)
             if (session) sendIfOpen(session.ws, path)
         } catch {
