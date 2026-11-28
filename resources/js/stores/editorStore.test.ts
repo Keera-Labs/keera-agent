@@ -84,6 +84,7 @@ beforeEach(() => {
     routerHandlers.clear()
     fetchMock = vi.fn()
     mockHttp(fetchMock)
+    vi.stubGlobal('fetch', fetchMock)
     const pinia = createPinia()
     createApp({}).use(pinia).use(PiniaColada)
     setActivePinia(pinia)

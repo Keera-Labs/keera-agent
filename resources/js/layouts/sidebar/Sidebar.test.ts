@@ -13,7 +13,7 @@ import { applyUiFontSize } from '@/utils/uiFontSize'
 import type { Project, Workspace } from '@/types/type'
 import { projectColor } from './projectColor'
 import Sidebar from './Sidebar.vue'
-import { mockHttp } from '@/utils/mockHttp'
+import { mockedHttp, mockHttp } from '@/utils/mockHttp'
 
 const page = reactive<{ component: string; props: Record<string, unknown> }>({ component: 'Home', props: {} })
 
@@ -214,7 +214,7 @@ describe('Sidebar', () => {
         await flushPromises()
 
         expect(calls).toContainEqual({ url: '/api/workspaces', method: 'POST' })
-        const post = vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === 'POST')!
+        const post = mockedHttp().mock.calls.find(([, init]) => init?.method === 'POST')!
         expect(JSON.parse(post[1]!.body as string)).toEqual({ name: 'Beta' })
         expect(document.querySelector('form')).toBeNull()
     })
@@ -237,7 +237,7 @@ describe('Sidebar', () => {
         dialog.querySelector('form')!.dispatchEvent(new Event('submit'))
         await flushPromises()
 
-        const post = vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === 'POST')!
+        const post = mockedHttp().mock.calls.find(([, init]) => init?.method === 'POST')!
         expect(post[0]).toBe('/api/projects')
         expect(JSON.parse(post[1]!.body as string)).toEqual({
             name: 'fresh', path: '~/code/fresh', language: 'Python', workspace_id: 1, create_dir: false,
@@ -427,7 +427,7 @@ describe('Sidebar', () => {
 
             await hideFromMenu(w, 'alpha-web')
 
-            const patch = vi.mocked(fetch).mock.calls.find(([url]) => url === '/api/projects/11/visibility')!
+            const patch = mockedHttp().mock.calls.find(([url]) => url === '/api/projects/11/visibility')!
             expect(patch[1]).toMatchObject({ method: 'PATCH' })
             expect(JSON.parse(patch[1]!.body as string)).toEqual({ hidden: true })
             expect(calls.some(c => c.method === 'DELETE')).toBe(false)

@@ -8,6 +8,7 @@ import { useAppLayoutStore } from '@/stores/appLayoutStore'
 import { useDiffStore } from '@/stores/diffStore'
 import { useEditorStore } from '@/stores/editorStore'
 import { useProjectStore } from '@/stores/projectStore'
+import { mockedHttp } from '@/utils/mockHttp'
 import AppHeader from './AppHeader.vue'
 import StatusBar from './StatusBar.vue'
 
@@ -142,7 +143,7 @@ describe('SessionTabs', () => {
         await clickDialog('confirm-delete-agent-close-only')
 
         expect(dialog()).toBeNull()
-        expect(fetch).not.toHaveBeenCalledWith(`/api/agents/${ENGINEER}`, expect.anything())
+        expect(mockedHttp()).not.toHaveBeenCalledWith(`/api/agents/${ENGINEER}`, expect.anything())
         expect(session.ws.close).toHaveBeenCalled()
         expect(store.agentSessions.has(ENGINEER)).toBe(false)
         expect(store.activeAgentId).toBeNull()
@@ -169,7 +170,7 @@ describe('SessionTabs', () => {
         await flushPromises()
         expect(dialog()).toBeNull()
 
-        expect(fetch).not.toHaveBeenCalledWith(`/api/agents/${ENGINEER}`, expect.anything())
+        expect(mockedHttp()).not.toHaveBeenCalledWith(`/api/agents/${ENGINEER}`, expect.anything())
         expect(store.agentSessions.has(ENGINEER)).toBe(true)
         expect(tabNames(w)).toEqual(['PM', 'Frontend Engineer with a very long name'])
     })
@@ -185,7 +186,7 @@ describe('SessionTabs', () => {
         await clickClose(w, 'Frontend Engineer with a very long name')
         await clickDialog('confirm-delete-agent-confirm')
 
-        expect(fetch).toHaveBeenCalledWith(`/api/agents/${ENGINEER}`, expect.objectContaining({ method: 'DELETE' }))
+        expect(mockedHttp()).toHaveBeenCalledWith(`/api/agents/${ENGINEER}`, expect.objectContaining({ method: 'DELETE' }))
         expect(dialog()).toBeNull()
         expect(session.ws.close).toHaveBeenCalled()
         expect(store.agentSessions.has(ENGINEER)).toBe(false)
@@ -218,8 +219,8 @@ describe('SessionTabs', () => {
 
         await clickDialog('confirm-delete-agent-confirm')
 
-        expect(fetch).toHaveBeenCalledWith(`/api/agents/${PM}`, expect.objectContaining({ method: 'DELETE' }))
-        expect(fetch).not.toHaveBeenCalledWith(`/api/agents/${ENGINEER}`, expect.anything())
+        expect(mockedHttp()).toHaveBeenCalledWith(`/api/agents/${PM}`, expect.objectContaining({ method: 'DELETE' }))
+        expect(mockedHttp()).not.toHaveBeenCalledWith(`/api/agents/${ENGINEER}`, expect.anything())
         expect(dialog()).toBeNull()
         expect(pmSession.ws.close).toHaveBeenCalled()
         expect(store.sessions.has(project.id)).toBe(false)
@@ -235,7 +236,7 @@ describe('SessionTabs', () => {
         await clickClose(w, 'Frontend Engineer with a very long name')
         await clickDialog('confirm-delete-agent-confirm')
 
-        expect(fetch).toHaveBeenCalledWith(`/api/agents/${ENGINEER}`, expect.objectContaining({ method: 'DELETE' }))
+        expect(mockedHttp()).toHaveBeenCalledWith(`/api/agents/${ENGINEER}`, expect.objectContaining({ method: 'DELETE' }))
         expect(tabNames(w)).toEqual(['PM'])
         expect(store.activeAgentId).toBe(PM)
         expect(router.visit).not.toHaveBeenCalled()

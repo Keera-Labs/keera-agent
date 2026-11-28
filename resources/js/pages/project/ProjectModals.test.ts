@@ -6,7 +6,7 @@ import type { Project, Workspace } from '@/types/type'
 import ProjectDeleteModal from './ProjectDeleteModal.vue'
 import ProjectEditModal from './ProjectEditModal.vue'
 import ProjectMoveModal from './ProjectMoveModal.vue'
-import { mockHttp } from '@/utils/mockHttp'
+import { mockedHttp, mockHttp } from '@/utils/mockHttp'
 
 const projects = vi.hoisted(() => ({
     handleMoveProject: vi.fn(),
@@ -162,7 +162,7 @@ describe('ProjectEditModal', () => {
         dialog()!.querySelector('form')!.dispatchEvent(new Event('submit'))
         await flushPromises()
 
-        const [url, init] = vi.mocked(fetch).mock.calls[0]
+        const [url, init] = mockedHttp().mock.calls[0]
         expect(url).toBe('/api/projects/7')
         expect(init).toMatchObject({ method: 'PATCH', body: JSON.stringify({ path: '/new/path' }) })
         expect(projects.handleProjectUpdated).toHaveBeenCalledWith(updated)
@@ -227,7 +227,7 @@ describe('ProjectEditModal', () => {
         dialog()!.querySelector('form')!.dispatchEvent(new Event('submit'))
         await flushPromises()
 
-        expect(fetch).not.toHaveBeenCalled()
+        expect(mockedHttp()).not.toHaveBeenCalled()
         expect(projects.handleProjectUpdated).not.toHaveBeenCalled()
     })
 

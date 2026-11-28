@@ -5,6 +5,7 @@ import { reactive } from 'vue'
 import { router } from '@inertiajs/vue3'
 import { useAppLayoutStore } from '@/stores/appLayoutStore'
 import { useProjectStore } from '@/stores/projectStore'
+import { mockedHttp } from '@/utils/mockHttp'
 import ProjectOverview from './ProjectOverview.vue'
 import { agentResource, fakeSession, installPinia, project, stubFetch } from './testing'
 
@@ -169,12 +170,12 @@ describe('ProjectOverview', () => {
         expect(dialog()?.textContent).toContain('Delete agent Checker?')
         await click('confirm-delete-agent-cancel')
         expect(dialog()).toBeNull()
-        expect(fetch).not.toHaveBeenCalledWith('/api/agents/12', expect.anything())
+        expect(mockedHttp()).not.toHaveBeenCalledWith('/api/agents/12', expect.anything())
 
         await deleteButtons[1].trigger('click')
         await flushPromises()
         await click('confirm-delete-agent-confirm')
-        expect(fetch).toHaveBeenCalledWith('/api/agents/12', expect.objectContaining({ method: 'DELETE' }))
+        expect(mockedHttp()).toHaveBeenCalledWith('/api/agents/12', expect.objectContaining({ method: 'DELETE' }))
         expect(dialog()).toBeNull()
     })
 

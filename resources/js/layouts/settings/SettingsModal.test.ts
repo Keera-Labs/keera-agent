@@ -11,7 +11,7 @@ import { useEditorSettingsStore } from '@/stores/editorSettingsStore'
 import { useProjectStore } from '@/stores/projectStore'
 import type { Project } from '@/types/type'
 import SettingsModal from './SettingsModal.vue'
-import { mockHttp } from '@/utils/mockHttp'
+import { mockedHttp, mockHttp, type MockRequestInit } from '@/utils/mockHttp'
 
 const page = reactive({ component: 'Home', url: '/', props: {} })
 
@@ -36,7 +36,7 @@ let globalPatch: { status: number; body: Record<string, unknown> }
 let remoteControl: { status: number; enabled: boolean; error?: string }
 let appearance: { ui_font_size: number }
 
-function appearanceFetch(init?: RequestInit) {
+function appearanceFetch(init?: MockRequestInit) {
     const method = init?.method ?? 'GET'
     if (method === 'PATCH') {
         appearance = JSON.parse(String(init?.body))
@@ -45,7 +45,7 @@ function appearanceFetch(init?: RequestInit) {
     return Promise.resolve({ ok: true, json: () => Promise.resolve({ data: { attributes: appearance } }) })
 }
 
-function remoteControlFetch(init?: RequestInit) {
+function remoteControlFetch(init?: MockRequestInit) {
     const method = init?.method ?? 'GET'
     if (method === 'PATCH') {
         const body = JSON.parse(String(init?.body))
@@ -59,7 +59,7 @@ function remoteControlFetch(init?: RequestInit) {
 
 let projectCommands: Record<string, unknown>[]
 
-function commandsFetch(init?: RequestInit) {
+function commandsFetch(init?: MockRequestInit) {
     const method = init?.method ?? 'GET'
     if (method === 'POST') {
         const body = JSON.parse(String(init?.body))
@@ -71,7 +71,7 @@ function commandsFetch(init?: RequestInit) {
     return Promise.resolve({ ok: true, json: () => Promise.resolve({ data }) })
 }
 
-function fakeFetch(url: string, init?: RequestInit) {
+function fakeFetch(url: string, init?: MockRequestInit) {
     if (url === '/api/projects/7/commands') return commandsFetch(init)
     if (url === '/api/settings/remote-control') return remoteControlFetch(init)
     if (url === '/api/settings/appearance') return appearanceFetch(init)
@@ -456,7 +456,7 @@ describe('SettingsModal', () => {
             await pane.get('button[title="Delete"]').trigger('click')
             await flushPromises()
 
-            expect(fetch).toHaveBeenCalledWith('/api/commands/1', expect.objectContaining({ method: 'DELETE' }))
+            expect(mockedHttp()).toHaveBeenCalledWith('/api/commands/1', expect.objectContaining({ method: 'DELETE' }))
             expect(pane.text()).not.toContain('/dev')
         })
 
@@ -472,11 +472,11 @@ describe('SettingsModal', () => {
             const { w } = await open('commands')
 
             expect(w.find('[data-testid="commands-no-project"]').exists()).toBe(true)
-            expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes('/commands'))).toBe(false)
+            expect(mockedHttp().mock.calls.some(([url]) => String(url).includes('/commands'))).toBe(false)
         })
 
         it('shows an error when the commands cannot be loaded', async () => {
-            vi.mocked(fetch).mockImplementation((url, init) =>
+            mockedHttp().mockImplementation((url, init) =>
                 url === '/api/projects/7/commands'
                     ? Promise.resolve({ ok: false, status: 500, json: () => Promise.resolve({}) } as Response)
                     : fakeFetch(String(url), init) as Promise<Response>)

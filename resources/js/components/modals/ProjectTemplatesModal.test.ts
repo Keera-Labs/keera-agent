@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import type { AgentTemplate } from '@/types/agent'
 import ProjectTemplatesModal from './ProjectTemplatesModal.vue'
-import { mockHttp } from '@/utils/mockHttp'
+import { mockedHttp, mockHttp } from '@/utils/mockHttp'
 
 const refetchAgentTemplates = vi.hoisted(() => vi.fn())
 
@@ -58,7 +58,7 @@ async function mountModal() {
     return wrapper
 }
 
-const requests = () => vi.mocked(fetch).mock.calls.map(([url, init]) => `${init?.method ?? 'GET'} ${url}`)
+const requests = () => mockedHttp().mock.calls.map(([url, init]) => `${init?.method ?? 'GET'} ${url}`)
 const buttonByText = (w: VueWrapper, text: string) => w.findAll('button').find(b => b.text() === text)!
 
 beforeEach(() => {
@@ -97,7 +97,7 @@ describe('ProjectTemplatesModal', () => {
         await buttonByText(w, 'Save (creates override)').trigger('click')
         await flushPromises()
 
-        const patch = vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === 'PATCH')!
+        const patch = mockedHttp().mock.calls.find(([, init]) => init?.method === 'PATCH')!
         expect(patch[0]).toBe('/api/projects/3/agent-templates/1')
         expect(JSON.parse(patch[1]!.body as string)).toMatchObject({ name: 'Engineer v2', plan_mode: true, model: 'gpt-b' })
         expect(w.text()).toContain('Project override — shadows a global template')
@@ -118,7 +118,7 @@ describe('ProjectTemplatesModal', () => {
         await buttonByText(w, 'Save').trigger('click')
         await flushPromises()
 
-        const post = vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === 'POST')!
+        const post = mockedHttp().mock.calls.find(([, init]) => init?.method === 'POST')!
         expect(post[0]).toBe('/api/projects/3/agent-templates')
         expect(JSON.parse(post[1]!.body as string)).toMatchObject({
             name: 'Docs writer', provider: 'claude', model: 'opus', flags: { dangerously_skip_permissions: true },

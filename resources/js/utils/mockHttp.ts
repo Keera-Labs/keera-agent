@@ -35,11 +35,17 @@ function failedRequest(url: string, response: { status: number; data: string; he
     return Object.assign(new Error(`Request failed with status ${response.status}`), { name: 'HttpResponseError', response, url })
 }
 
+type HttpMock = Mock<(url: string, init: MockRequestInit) => unknown>
+
+let current: HttpMock = vi.fn()
+
+export const mockedHttp = (): HttpMock => current
+
 const replyStatus = (reply: MockReply) => reply?.status ?? (reply?.ok === false ? 500 : 200)
 
 export function mockHttp<T extends MockHandler | AnyMock>(handler: T): T extends AnyMock ? T : Mock<Extract<T, MockHandler>> {
-    const mock = (vi.isMockFunction(handler) ? handler : vi.fn(handler)) as unknown as Mock<(url: string, init: MockRequestInit) => unknown>
-    vi.stubGlobal('fetch', mock)
+    const mock = (vi.isMockFunction(handler) ? handler : vi.fn(handler)) as unknown as HttpMock
+    current = mock
     http.setClient(withValidationErrorBodies({
         async request(config) {
             const reply = (await mock(config.url, {

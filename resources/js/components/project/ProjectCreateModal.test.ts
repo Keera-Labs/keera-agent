@@ -4,7 +4,7 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { computed, h } from 'vue'
 import type { Workspace } from '@/types/type'
 import ProjectCreateModal from './ProjectCreateModal.vue'
-import { mockHttp } from '@/utils/mockHttp'
+import { mockedHttp, mockHttp } from '@/utils/mockHttp'
 
 const handleProjectCreated = vi.hoisted(() => vi.fn())
 
@@ -38,7 +38,7 @@ async function open(defaultWorkspaceId: number | null = null) {
 const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]')
 const field = <T extends HTMLElement>(sel: string) => dialog()!.querySelector<T>(sel)!
 const button = (label: string) => [...dialog()!.querySelectorAll('button')].find(b => b.textContent?.trim() === label)!
-const sentBody = (i: number) => JSON.parse(vi.mocked(fetch).mock.calls[i][1]!.body as string)
+const sentBody = (i: number) => JSON.parse(mockedHttp().mock.calls[i][1]!.body as string)
 
 function fill(name: string, path: string) {
     for (const [key, value] of [['name', name], ['path', path]]) {

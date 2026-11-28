@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fetchWorktreeFiles, saveWorktreeFiles } from './worktreeFilesQuery'
-import { mockHttp } from '@/utils/mockHttp'
+import { mockedHttp, mockHttp } from '@/utils/mockHttp'
 
 const respond = (status: number, body: unknown) =>
     Promise.resolve({ ok: status < 400, status, json: async () => body } as Response)
@@ -12,14 +12,14 @@ describe('worktreeFilesQuery', () => {
         mockHttp(vi.fn(() => respond(200, { data: { paths: ['.env'] } })))
 
         expect(await fetchWorktreeFiles(7)).toEqual(['.env'])
-        expect(vi.mocked(fetch).mock.calls[0][0]).toBe('/api/projects/7/worktree-files')
+        expect(mockedHttp().mock.calls[0][0]).toBe('/api/projects/7/worktree-files')
     })
 
     it('saves the paths with PUT and returns the stored list', async () => {
         mockHttp(vi.fn(() => respond(200, { data: { paths: ['.env', 'storage'] } })))
 
         expect(await saveWorktreeFiles(7, ['.env', 'storage'])).toEqual(['.env', 'storage'])
-        expect(vi.mocked(fetch).mock.calls[0][1]).toMatchObject({
+        expect(mockedHttp().mock.calls[0][1]).toMatchObject({
             method: 'PUT',
             body: JSON.stringify({ paths: ['.env', 'storage'] }),
         })
