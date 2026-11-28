@@ -9,8 +9,9 @@ import { useProjectStore } from '@/stores/projectStore'
 import type { Project } from '@/types/type'
 import SourceControl from './SourceControl.vue'
 import { gitFile, gitStatus, gitWorktree } from './testing'
+import { mockHttp } from '@/utils/mockHttp'
 
-vi.mock('@inertiajs/vue3', () => ({ router: { on: vi.fn(() => () => {}) }, usePage: () => ({ props: {}, component: 'Dashboard' }) }))
+vi.mock('@inertiajs/vue3', async importOriginal => ({ ...await importOriginal<typeof import('@inertiajs/vue3')>(), router: { on: vi.fn(() => () => {}) }, usePage: () => ({ props: {}, component: 'Dashboard' }) }))
 
 type Reply = { body: unknown; status?: number }
 
@@ -71,7 +72,7 @@ beforeEach(() => {
     pullRequestInfo = { available: true, error: null, pull_request: null }
     posts = {}
     fetchMock.mockClear()
-    vi.stubGlobal('fetch', fetchMock)
+    mockHttp(fetchMock)
 })
 
 enableAutoUnmount(afterEach)

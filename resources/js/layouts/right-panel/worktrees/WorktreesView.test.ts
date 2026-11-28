@@ -7,8 +7,9 @@ import { useGitWorktreeStore } from '@/stores/gitWorktreeStore'
 import type { Project } from '@/types/type'
 import { gitStatus, gitWorktree } from '../source-control/testing'
 import WorktreesView from './WorktreesView.vue'
+import { mockHttp } from '@/utils/mockHttp'
 
-vi.mock('@inertiajs/vue3', () => ({ router: { on: vi.fn(() => () => {}) }, usePage: () => ({ props: {}, component: 'Dashboard' }) }))
+vi.mock('@inertiajs/vue3', async importOriginal => ({ ...await importOriginal<typeof import('@inertiajs/vue3')>(), router: { on: vi.fn(() => () => {}) }, usePage: () => ({ props: {}, component: 'Dashboard' }) }))
 
 const AGENT_TREE = '/code/shop/.claude/worktrees/agent-7'
 const CLEAN_TREE = '/code/shop/.worktrees/docs'
@@ -46,7 +47,7 @@ beforeEach(() => {
     worktreeChanges = { '/code/shop': 2, [AGENT_TREE]: 3, [CLEAN_TREE]: 0 }
     deleteReply = { status: 204 }
     fetchMock.mockClear()
-    vi.stubGlobal('fetch', fetchMock)
+    mockHttp(fetchMock)
 })
 
 enableAutoUnmount(afterEach)

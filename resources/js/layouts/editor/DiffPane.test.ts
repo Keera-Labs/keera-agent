@@ -9,8 +9,9 @@ import { useEditorSettingsStore } from '@/stores/editorSettingsStore'
 import { useProjectStore } from '@/stores/projectStore'
 import type { Project } from '@/types/type'
 import DiffPane from './DiffPane.vue'
+import { mockHttp } from '@/utils/mockHttp'
 
-vi.mock('@inertiajs/vue3', () => ({ router: { on: vi.fn(() => () => {}) } }))
+vi.mock('@inertiajs/vue3', async importOriginal => ({ ...await importOriginal<typeof import('@inertiajs/vue3')>(), router: { on: vi.fn(() => () => {}) } }))
 
 const monaco = vi.hoisted(() => {
     const models: { value: string; language: string | undefined; uri: string; disposed: boolean }[] = []
@@ -115,7 +116,7 @@ beforeEach(() => {
     reply = () => ({ status: 200, body: diffBody() })
     worktrees = []
     triggerReply = () => ({ status: 200, body: { data: { type: 'agents', id: '9' } } })
-    vi.stubGlobal('fetch', fetchMock)
+    mockHttp(fetchMock)
 })
 
 afterEach(() => vi.unstubAllGlobals())

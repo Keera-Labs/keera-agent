@@ -8,10 +8,11 @@ import { useAppLayoutStore } from '@/stores/appLayoutStore'
 import { useProjectStore } from '@/stores/projectStore'
 import type { Project } from '@/types/type'
 import TerminalView from './TerminalView.vue'
+import { mockHttp } from '@/utils/mockHttp'
 
 const page = reactive({ component: 'Home', props: {} })
 
-vi.mock('@inertiajs/vue3', () => ({ usePage: () => page }))
+vi.mock('@inertiajs/vue3', async importOriginal => ({ ...await importOriginal<typeof import('@inertiajs/vue3')>(), usePage: () => page }))
 
 vi.mock('@/stores/appLayoutStore', async () => {
     const { defineStore } = await import('pinia')
@@ -80,7 +81,7 @@ beforeEach(() => {
     terms.length = 0
     FakeWebSocket.instances = []
     page.component = 'Home'
-    vi.stubGlobal('fetch', vi.fn((url: string) => json(url.endsWith('/git/worktrees')
+    mockHttp(vi.fn((url: string) => json(url.endsWith('/git/worktrees')
         ? { worktrees: [worktree(ROOT, { is_main: true, is_current: true }), worktree(AGENT_WORKTREE, { agent_id: 3 })] }
         : {})))
     vi.stubGlobal('WebSocket', FakeWebSocket)

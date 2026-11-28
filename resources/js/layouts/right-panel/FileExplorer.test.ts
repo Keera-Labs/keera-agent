@@ -7,8 +7,9 @@ import { useEditorStore } from '@/stores/editorStore'
 import { useProjectStore } from '@/stores/projectStore'
 import type { Project } from '@/types/type'
 import FileExplorer from './FileExplorer.vue'
+import { mockHttp } from '@/utils/mockHttp'
 
-vi.mock('@inertiajs/vue3', () => ({ router: { on: vi.fn(() => () => {}) } }))
+vi.mock('@inertiajs/vue3', async importOriginal => ({ ...await importOriginal<typeof import('@inertiajs/vue3')>(), router: { on: vi.fn(() => () => {}) } }))
 
 const project = { id: 3, name: 'salut-ai', path: '/code/salut-ai' } as Project
 
@@ -39,7 +40,7 @@ function fakeFetch(url: string, init?: RequestInit) {
 beforeEach(() => {
     hideHidden = false
     settingsBody = undefined
-    vi.stubGlobal('fetch', vi.fn(fakeFetch))
+    mockHttp(vi.fn(fakeFetch))
     // happy-dom has no FontFaceSet; any settings save re-applies the terminal font through it.
     Object.defineProperty(document, 'fonts', { value: { load: () => Promise.resolve([]) }, configurable: true })
 })
@@ -148,7 +149,7 @@ describe('FileExplorer', () => {
             const isRoot = (new URL(url, 'http://x').searchParams.get('path') ?? '') === ''
             return isRoot ? rootArrived.then((): unknown => fakeFetch(url, init)) : fakeFetch(url, init)
         })
-        vi.stubGlobal('fetch', fetchMock)
+        mockHttp(fetchMock)
         const plugins = installPinia()
         openTabs('app/tasks.py').activate(project.id, 'app/tasks.py')
 

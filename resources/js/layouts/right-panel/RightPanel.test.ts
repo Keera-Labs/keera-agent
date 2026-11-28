@@ -8,9 +8,10 @@ import type { GitBranchChanges, GitWorktree } from '@/queries/gitQuery'
 import type { Project } from '@/types/type'
 import RightPanel from './RightPanel.vue'
 import { gitFile, gitStatus, gitWorktree } from './source-control/testing'
+import { mockHttp } from '@/utils/mockHttp'
 
 const page = vi.hoisted(() => ({ props: {}, component: 'Dashboard' }))
-vi.mock('@inertiajs/vue3', () => ({ router: { on: vi.fn(() => () => {}) }, usePage: () => page }))
+vi.mock('@inertiajs/vue3', async importOriginal => ({ ...await importOriginal<typeof import('@inertiajs/vue3')>(), router: { on: vi.fn(() => () => {}) }, usePage: () => page }))
 
 let branchChanges: GitBranchChanges
 let status = gitStatus()
@@ -39,7 +40,7 @@ beforeEach(() => {
     runs = []
     page.component = 'Dashboard'
     fetchMock.mockClear()
-    vi.stubGlobal('fetch', fetchMock)
+    mockHttp(fetchMock)
 })
 
 afterEach(() => vi.unstubAllGlobals())

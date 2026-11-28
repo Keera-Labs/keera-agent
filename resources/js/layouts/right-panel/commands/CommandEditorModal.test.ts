@@ -5,6 +5,7 @@ import { PiniaColada } from '@pinia/colada'
 import { createPinia } from 'pinia'
 import type { Command } from '@/components/commands/types'
 import CommandEditorModal from './CommandEditorModal.vue'
+import { mockHttp } from '@/utils/mockHttp'
 
 const SCRIPT = `cp ../../../.env ./.env && composer install && php artisan serve --port=8000
 echo "it's done" | tee -a 'log.txt'
@@ -54,7 +55,7 @@ beforeEach(() => {
         if (init?.method === 'PATCH') return echoCommand(url.split('/').pop()!, init)
         return json({})
     })
-    vi.stubGlobal('fetch', fetchMock)
+    mockHttp(fetchMock)
 })
 
 afterEach(() => {

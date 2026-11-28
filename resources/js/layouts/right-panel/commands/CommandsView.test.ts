@@ -11,10 +11,11 @@ import { useProjectStore } from '@/stores/projectStore'
 import type { Project } from '@/types/type'
 import CommandOutput from './CommandOutput.vue'
 import CommandsView from './CommandsView.vue'
+import { mockHttp } from '@/utils/mockHttp'
 
 const page = reactive({ component: 'Home', props: {} })
 
-vi.mock('@inertiajs/vue3', () => ({ usePage: () => page }))
+vi.mock('@inertiajs/vue3', async importOriginal => ({ ...await importOriginal<typeof import('@inertiajs/vue3')>(), usePage: () => page }))
 
 vi.mock('@/stores/appLayoutStore', async () => {
     const { defineStore } = await import('pinia')
@@ -138,7 +139,7 @@ beforeEach(() => {
     FakeWebSocket.instances = []
     page.component = 'Home'
     fetchMock = vi.fn(fakeFetch)
-    vi.stubGlobal('fetch', fetchMock)
+    mockHttp(fetchMock)
     vi.stubGlobal('WebSocket', FakeWebSocket)
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
 })

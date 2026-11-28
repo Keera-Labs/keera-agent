@@ -11,10 +11,12 @@ import { useEditorSettingsStore } from '@/stores/editorSettingsStore'
 import { useProjectStore } from '@/stores/projectStore'
 import type { Project } from '@/types/type'
 import SettingsModal from './SettingsModal.vue'
+import { mockHttp } from '@/utils/mockHttp'
 
 const page = reactive({ component: 'Home', url: '/', props: {} })
 
-vi.mock('@inertiajs/vue3', () => ({
+vi.mock('@inertiajs/vue3', async importOriginal => ({
+    ...await importOriginal<typeof import('@inertiajs/vue3')>(),
     usePage: () => page,
     router: { visit: vi.fn(), reload: vi.fn() },
 }))
@@ -110,7 +112,7 @@ beforeEach(() => {
     localStorage.clear()
     document.documentElement.style.removeProperty('--ui-scale')
     page.component = 'Home'
-    vi.stubGlobal('fetch', vi.fn(fakeFetch))
+    mockHttp(vi.fn(fakeFetch))
     // happy-dom has no FontFaceSet; saving applies the font to terminals through it.
     Object.defineProperty(document, 'fonts', { value: { load: () => Promise.resolve([]) }, configurable: true })
 })
