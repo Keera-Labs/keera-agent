@@ -6,6 +6,7 @@ import { createPinia } from 'pinia'
 import { useCommandRunStore } from '@/stores/commandRunStore'
 import CommandsPanel from './CommandsPanel.vue'
 import type { Command } from './types'
+import { mockHttp } from '@/utils/mockHttp'
 
 vi.mock('@/composables/useTerminalSessions', () => ({}))
 vi.mock('@xterm/addon-fit', () => ({ FitAddon: class {} }))
@@ -32,7 +33,7 @@ let fetchMock: ReturnType<typeof vi.fn>
 
 beforeEach(() => {
     fetchMock = vi.fn()
-    vi.stubGlobal('fetch', fetchMock)
+    mockHttp(fetchMock)
 })
 
 afterEach(() => vi.unstubAllGlobals())

@@ -6,11 +6,13 @@ import { PiniaColada } from '@pinia/colada'
 import type { Project } from '@/types/type'
 import { AUTO_SAVE_DELAY_MS, KEEPALIVE_BUDGET_BYTES, saveStatus, useEditorStore } from './editorStore'
 import { useProjectStore } from './projectStore'
+import { mockHttp } from '@/utils/mockHttp'
 
 type Handler = (...args: unknown[]) => unknown
 const routerHandlers = vi.hoisted(() => new Map<string, Handler>())
 
-vi.mock('@inertiajs/vue3', () => ({
+vi.mock('@inertiajs/vue3', async importOriginal => ({
+    ...await importOriginal<typeof import('@inertiajs/vue3')>(),
     router: {
         on: (event: string, handler: Handler) => {
             routerHandlers.set(event, handler)
@@ -81,7 +83,7 @@ beforeEach(() => {
     models.clear()
     routerHandlers.clear()
     fetchMock = vi.fn()
-    vi.stubGlobal('fetch', fetchMock)
+    mockHttp(fetchMock)
     const pinia = createPinia()
     createApp({}).use(pinia).use(PiniaColada)
     setActivePinia(pinia)

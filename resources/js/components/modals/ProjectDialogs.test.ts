@@ -9,8 +9,10 @@ import { useAppLayoutStore } from '@/stores/appLayoutStore'
 import type { Project } from '@/types/type'
 import ProjectPermissionsModal from './ProjectPermissionsModal.vue'
 import SystemPromptModal from './SystemPromptModal.vue'
+import { mockHttp } from '@/utils/mockHttp'
 
-vi.mock('@inertiajs/vue3', () => ({
+vi.mock('@inertiajs/vue3', async importOriginal => ({
+    ...await importOriginal<typeof import('@inertiajs/vue3')>(),
     usePage: () => reactive({ component: 'Home', props: {} }),
     router: { visit: vi.fn(), reload: vi.fn() },
 }))
@@ -41,7 +43,7 @@ function plugins() {
 beforeEach(() => {
     routes = {}
     fetchMock = vi.fn(respond)
-    vi.stubGlobal('fetch', fetchMock)
+    mockHttp(fetchMock)
 })
 
 afterEach(() => vi.unstubAllGlobals())

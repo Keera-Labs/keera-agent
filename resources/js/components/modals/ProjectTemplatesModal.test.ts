@@ -3,10 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import type { AgentTemplate } from '@/types/agent'
 import ProjectTemplatesModal from './ProjectTemplatesModal.vue'
+import { mockHttp } from '@/utils/mockHttp'
 
 const refetchAgentTemplates = vi.hoisted(() => vi.fn())
 
-vi.mock('@inertiajs/vue3', () => ({
+vi.mock('@inertiajs/vue3', async importOriginal => ({
+    ...await importOriginal<typeof import('@inertiajs/vue3')>(),
     usePage: () => ({
         props: {
             global_settings: {
@@ -62,7 +64,7 @@ const buttonByText = (w: VueWrapper, text: string) => w.findAll('button').find(b
 beforeEach(() => {
     list = [template(1, 'Engineer'), template(2, 'Reviewer', { is_override: true, is_builtin: false })]
     refetchAgentTemplates.mockReset()
-    vi.stubGlobal('fetch', vi.fn(fakeFetch))
+    mockHttp(vi.fn(fakeFetch))
 })
 
 afterEach(() => {

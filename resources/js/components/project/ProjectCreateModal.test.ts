@@ -4,6 +4,7 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { computed, h } from 'vue'
 import type { Workspace } from '@/types/type'
 import ProjectCreateModal from './ProjectCreateModal.vue'
+import { mockHttp } from '@/utils/mockHttp'
 
 const handleProjectCreated = vi.hoisted(() => vi.fn())
 
@@ -55,7 +56,7 @@ async function submit() {
 beforeEach(() => {
     replies = []
     handleProjectCreated.mockReset()
-    vi.stubGlobal('fetch', vi.fn(() => {
+    mockHttp(vi.fn(() => {
         const reply = replies.shift() ?? { ok: true, body: {} }
         return Promise.resolve({ ok: reply.ok, json: () => Promise.resolve(reply.body) })
     }))

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import { isMuted, useFileTree, type FileEntry, type TreeRow } from './useFileTree'
+import { mockHttp } from '@/utils/mockHttp'
 
 const dir = (path: string): FileEntry => ({ name: path.split('/').pop()!, path, type: 'dir' })
 const file = (path: string): FileEntry => ({ name: path.split('/').pop()!, path, type: 'file' })
@@ -23,7 +24,7 @@ beforeEach(() => {
     }
     status = {}
     fetchMock.mockClear()
-    vi.stubGlobal('fetch', fetchMock)
+    mockHttp(fetchMock)
 })
 
 afterEach(() => vi.unstubAllGlobals())

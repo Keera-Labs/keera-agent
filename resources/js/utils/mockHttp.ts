@@ -1,5 +1,5 @@
 import { http } from '@inertiajs/vue3'
-import { vi, type Mock } from 'vitest'
+import { vi, type Mock, type MockInstance } from 'vitest'
 import { withValidationErrorBodies } from '@/utils/http'
 
 export type MockRequestInit = { method: string; headers: Record<string, unknown>; body?: unknown }
@@ -7,6 +7,8 @@ export type MockRequestInit = { method: string; headers: Record<string, unknown>
 type MockReply = { ok?: boolean; status?: number; json?: () => unknown; text?: () => unknown } | null | undefined
 
 type MockHandler = (...args: never[]) => unknown
+
+type AnyMock = MockInstance<any>
 
 function asJson(text: string): string {
     if (!text) return ''
@@ -31,7 +33,7 @@ async function readBody(reply: NonNullable<MockReply>): Promise<string> {
 
 const replyStatus = (reply: MockReply) => reply?.status ?? (reply?.ok === false ? 500 : 200)
 
-export function mockHttp<T extends MockHandler>(handler: T): T extends Mock ? T : Mock<T> {
+export function mockHttp<T extends MockHandler | AnyMock>(handler: T): T extends AnyMock ? T : Mock<Extract<T, MockHandler>> {
     const mock = (vi.isMockFunction(handler) ? handler : vi.fn(handler)) as unknown as Mock<(url: string, init: MockRequestInit) => unknown>
     vi.stubGlobal('fetch', mock)
     http.setClient(withValidationErrorBodies({

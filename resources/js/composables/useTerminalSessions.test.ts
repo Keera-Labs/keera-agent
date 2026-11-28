@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { effectScope } from 'vue'
 import { playQuestionSound } from '@/composables/useAudio'
 import { acknowledgeReplay, chimeOnNewQuestion, reportSize, socketMessageHandler, resetChimedQuestions, useTerminalSessions, type Session } from './useTerminalSessions'
+import { mockHttp } from '@/utils/mockHttp'
 
 vi.mock('@/composables/useAudio', () => ({ playQuestionSound: vi.fn() }))
 
@@ -200,7 +201,7 @@ describe('tab visibility', () => {
 describe('detaching an agent terminal', () => {
     it('only closes the socket and never deletes the agent, so its server process keeps running', () => {
         const fetchMock = vi.fn()
-        vi.stubGlobal('fetch', fetchMock)
+        mockHttp(fetchMock)
         const scope = effectScope()
         const terminals = scope.run(() => useTerminalSessions({
             activeProject: { id: 1 } as never,

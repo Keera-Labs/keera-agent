@@ -8,6 +8,7 @@ import { gitFile, gitStatus } from '@/layouts/right-panel/source-control/testing
 import {
     gitKeys, isOpenPullRequest, useGitActions, useGitBranchChanges, useGitDiff, useGitPullRequest, useGitStatus, type GitDiff, type GitDiffRequest, type GitPullRequest, type GitTarget,
 } from './gitQuery'
+import { mockHttp } from '@/utils/mockHttp'
 
 function jsonResponse(body: unknown, status = 200) {
     return { ok: status < 400, status, json: async () => body }
@@ -64,7 +65,7 @@ function routeGets(routes: Record<string, () => unknown>) {
 
 beforeEach(() => {
     fetchMock.mockReset()
-    vi.stubGlobal('fetch', fetchMock)
+    mockHttp(fetchMock)
 })
 
 afterEach(() => vi.unstubAllGlobals())

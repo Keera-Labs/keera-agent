@@ -7,11 +7,13 @@ import type { Project } from '@/types/type'
 import { useDiffStore } from './diffStore'
 import { useEditorStore } from './editorStore'
 import { useProjectStore } from './projectStore'
+import { mockHttp } from '@/utils/mockHttp'
 
 type Handler = (event: { detail: { visit: { only: string[]; url: URL } } }) => void
 const beforeHandlers = vi.hoisted(() => [] as Handler[])
 
-vi.mock('@inertiajs/vue3', () => ({
+vi.mock('@inertiajs/vue3', async importOriginal => ({
+    ...await importOriginal<typeof import('@inertiajs/vue3')>(),
     router: {
         on: (event: string, handler: Handler) => {
             if (event === 'before') beforeHandlers.push(handler)
@@ -47,7 +49,7 @@ let editor: ReturnType<typeof useEditorStore>
 
 beforeEach(() => {
     beforeHandlers.length = 0
-    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({
+    mockHttp(vi.fn(() => Promise.resolve({
         ok: true, status: 200, json: () => Promise.resolve({ path: 'src/app.ts', content: 'x', etag: 'e1', size: 1, encoding: 'utf-8' }),
     })))
     const pinia = createPinia()
