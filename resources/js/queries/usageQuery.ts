@@ -1,6 +1,8 @@
+import { useHttp } from '@inertiajs/vue3'
 import { useQuery } from '@pinia/colada'
 import { toValue, type MaybeRefOrGetter } from 'vue'
 import { useRefetchInterval } from '@/composables/useRefetchInterval'
+import { failWith } from '@/utils/http'
 
 export const PROJECT_USAGE_QUERY_KEY = ['project-usage']
 
@@ -49,11 +51,10 @@ export interface ProjectUsage {
     provider_limits?: Record<string, PlanLimits>
 }
 
-async function fetchProjectUsage(projectId: number): Promise<ProjectUsage | null> {
-    const res = await fetch(`/api/projects/${projectId}/usage`)
-    if (!res.ok) throw new Error('Failed to fetch usage')
-    const json = await res.json()
-    return (json.data?.attributes as ProjectUsage | undefined) ?? null
+function fetchProjectUsage(projectId: number): Promise<ProjectUsage | null> {
+    return useHttp<Record<string, never>, { data?: { attributes?: ProjectUsage } }>()
+        .get(`/api/projects/${projectId}/usage`)
+        .then(json => json.data?.attributes ?? null, failWith('Failed to fetch usage'))
 }
 
 /** Claude token usage of a project, read from the session transcripts and polled. */

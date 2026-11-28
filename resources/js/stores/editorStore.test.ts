@@ -488,6 +488,7 @@ describe('useEditorStore', () => {
         it('clears the pending timer when a tab or its project is closed', async () => {
             const first = await openFile('a.ts')
             const second = await openFile('b.ts')
+            const timersBeforeEdits = vi.getTimerCount()
             first.edit('two')
             second.edit('two')
             vi.stubGlobal('confirm', vi.fn(() => true))
@@ -495,7 +496,7 @@ describe('useEditorStore', () => {
 
             await store.close(1, 'a.ts')
             store.closeProject(1)
-            expect(vi.getTimerCount()).toBe(0)
+            expect(vi.getTimerCount()).toBe(timersBeforeEdits)
             await vi.advanceTimersByTimeAsync(5000)
             expect(puts()).toHaveLength(1)
         })

@@ -1,4 +1,4 @@
-import { router, usePage } from "@inertiajs/vue3"
+import { router, useHttp, usePage } from "@inertiajs/vue3"
 import { useMutation, useQuery, useQueryCache } from "@pinia/colada"
 import { storeToRefs } from "pinia"
 import { computed } from "vue"
@@ -8,6 +8,7 @@ import { disposeProjectSessions } from "@/composables/useTerminalSessions"
 import { useEditorStore } from "@/stores/editorStore"
 import { useProjectStore } from "@/stores/projectStore"
 import { useWorkspaceStore } from "@/stores/workspaceStore"
+import { failWith, throwValidationError } from "@/utils/http"
 
 export const PROJECTS_QUERY_KEY = ["projects"]
 
@@ -19,9 +20,9 @@ async function fetchProjects(workspaceId: number | null): Promise<Project[]> {
     const params = new URLSearchParams({ per_page: String(SIDEBAR_PER_PAGE) })
     if (workspaceId !== null) params.set("workspace_id", String(workspaceId))
 
-    const res = await fetch(`/api/projects?${params}`)
-    if (!res.ok) throw new Error("Failed to fetch projects")
-    return res.json()
+    return useHttp<Record<string, never>, Project[]>()
+        .get(`/api/projects?${params}`)
+        .catch(failWith("Failed to fetch projects"))
 }
 
 export default function useProjects() {
@@ -55,13 +56,9 @@ export default function useProjects() {
 
     const moveMutation = useMutation({
         mutation: async ({ project, workspaceId }: { project: Project; workspaceId: number | null }) => {
-            const res = await fetch(`/api/projects/${project.id}`, {
-                method: "PATCH",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ workspace_id: workspaceId }),
-            })
-            if (!res.ok) throw new Error("Failed to move project")
-            return res.json() as Promise<Project>
+            return useHttp<{ workspace_id: number | null }, Project>({ workspace_id: workspaceId })
+                .patch(`/api/projects/${project.id}`, { onError: throwValidationError })
+                .catch(failWith("Failed to move project"))
         },
         onSuccess: invalidate,
     })
@@ -78,8 +75,9 @@ export default function useProjects() {
         mutation: async (projectId: number) => {
             const agents = queryCache.getQueryData<ProjectAgent[]>(["agents", projectId]) ?? []
             disposeProjectSessions(projectId, agents.map(a => a.id))
-            const res = await fetch(`/api/projects/${projectId}`, { method: "DELETE" })
-            if (!res.ok) throw new Error("Failed to delete project")
+            await useHttp()
+                .delete(`/api/projects/${projectId}`, { onError: throwValidationError })
+                .catch(failWith("Failed to delete project"))
             return projectId
         },
         onSuccess: projectId => {
@@ -97,12 +95,9 @@ export default function useProjects() {
 
     const hideMutation = useMutation({
         mutation: async (project: Project) => {
-            const res = await fetch(`/api/projects/${project.id}/visibility`, {
-                method: "PATCH",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ hidden: true }),
-            })
-            if (!res.ok) throw new Error("Failed to hide project")
+            await useHttp({ hidden: true })
+                .patch(`/api/projects/${project.id}/visibility`, { onError: throwValidationError })
+                .catch(failWith("Failed to hide project"))
             return project
         },
         onSuccess: project => {

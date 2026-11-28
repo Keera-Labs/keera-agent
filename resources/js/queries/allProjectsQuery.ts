@@ -1,6 +1,8 @@
+import { useHttp } from "@inertiajs/vue3"
 import { useQuery } from "@pinia/colada"
 import { computed, type MaybeRefOrGetter } from "vue"
 import type { Project } from "@/types/type"
+import { failWith } from "@/utils/http"
 
 // Matches PROJECTS_PER_PAGE_MAX in app/controllers/project_controller.py —
 // the API clamps per_page to this value regardless, so a single request
@@ -12,9 +14,9 @@ async function fetchAllProjects(): Promise<Project[]> {
     const all: Project[] = []
     let page = 1
     while (true) {
-        const res = await fetch(`/api/projects?per_page=${PAGE_SIZE}&page=${page}&include_hidden=1`)
-        if (!res.ok) throw new Error("Failed to fetch projects")
-        const batch: Project[] = await res.json()
+        const batch = await useHttp<Record<string, never>, Project[]>()
+            .get(`/api/projects?per_page=${PAGE_SIZE}&page=${page}&include_hidden=1`)
+            .catch(failWith("Failed to fetch projects"))
         all.push(...batch)
         if (batch.length < PAGE_SIZE) break
         page++

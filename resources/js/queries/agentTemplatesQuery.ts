@@ -1,13 +1,15 @@
+import { useHttp } from '@inertiajs/vue3'
 import { useQuery, useQueryCache } from '@pinia/colada'
 import { computed } from 'vue'
 import type { AgentTemplate } from '@/types/agent'
+import { failWith } from '@/utils/http'
 
 const AGENT_TEMPLATES_QUERY_KEY = ['agent-templates']
 
-async function fetchAgentTemplates(): Promise<AgentTemplate[]> {
-    const res = await fetch('/api/agent-templates')
-    if (!res.ok) throw new Error('Failed to fetch agent templates')
-    return res.json()
+function fetchAgentTemplates(): Promise<AgentTemplate[]> {
+    return useHttp<Record<string, never>, AgentTemplate[]>()
+        .get('/api/agent-templates')
+        .catch(failWith('Failed to fetch agent templates'))
 }
 
 export function useAgentTemplates() {

@@ -1,7 +1,9 @@
+import { useHttp } from '@inertiajs/vue3'
 import { useQuery } from '@pinia/colada'
 import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 import { useRefetchInterval } from '@/composables/useRefetchInterval'
 import type { AgentResource, ProjectAgent } from '@/queries/agentQuery'
+import { failWith } from '@/utils/http'
 
 export const AGENT_SUMMARIES_QUERY_KEY = ['agent-summaries']
 
@@ -20,10 +22,10 @@ export interface AgentSummary {
 
 async function fetchAgentSummaries(projectIds: number[]): Promise<AgentSummary[]> {
     const params = new URLSearchParams(projectIds.map(id => ['project_ids', String(id)]))
-    const res = await fetch(`/api/agent-summaries?${params}`)
-    if (!res.ok) throw new Error('Failed to fetch agent summaries')
-    const json = await res.json()
-    return ((json.data ?? []) as AgentResource[]).map(({ id, attributes }) => ({
+    const json = await useHttp<Record<string, never>, { data?: AgentResource[] }>()
+        .get(`/api/agent-summaries?${params}`)
+        .catch(failWith('Failed to fetch agent summaries'))
+    return (json.data ?? []).map(({ id, attributes }) => ({
         ...(attributes as Omit<AgentSummary, 'id'>),
         id: Number(id),
     }))

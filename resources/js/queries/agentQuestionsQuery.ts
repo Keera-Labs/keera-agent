@@ -1,7 +1,9 @@
+import { useHttp } from '@inertiajs/vue3'
 import { useMutation, useQuery, useQueryCache } from '@pinia/colada'
 import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 import { useRefetchInterval } from '@/composables/useRefetchInterval'
 import { AGENT_SUMMARIES_QUERY_KEY } from '@/queries/agentSummariesQuery'
+import { failedBody, failedStatus, failWith, throwValidationError, ValidationError } from '@/utils/http'
 
 export const AGENT_QUESTIONS_QUERY_KEY = ['agent-questions']
 const INBOX_QUERY_KEY = [...AGENT_QUESTIONS_QUERY_KEY, 'inbox']
@@ -66,11 +68,10 @@ function fromResource({ id, attributes }: AgentQuestionResource): AgentQuestion 
     }
 }
 
-async function fetchQuestions(url: string): Promise<AgentQuestion[]> {
-    const res = await fetch(url)
-    if (!res.ok) throw new Error('Failed to fetch agent questions')
-    const json = await res.json()
-    return ((json.data ?? []) as AgentQuestionResource[]).map(fromResource)
+function fetchQuestions(url: string): Promise<AgentQuestion[]> {
+    return useHttp<Record<string, never>, { data?: AgentQuestionResource[] }>()
+        .get(url)
+        .then(json => (json.data ?? []).map(fromResource), failWith('Failed to fetch agent questions'))
 }
 
 export function useAgentQuestions(agentIdSource: MaybeRefOrGetter<number | null>) {
@@ -102,20 +103,18 @@ export class AnswerError extends Error {
     }
 }
 
-function errorMessage(json: { error?: string; errors?: Record<string, string[]> }): string {
-    const firstFieldError = Object.values(json.errors ?? {})[0]?.[0]
-    return json.error ?? firstFieldError ?? 'Failed to send the answer'
+function answerError(error: unknown): unknown {
+    const status = failedStatus(error)
+    if (status === null) return error
+    const body = failedBody(error)
+    const message = error instanceof ValidationError ? error.message : typeof body?.error === 'string' ? body.error : ''
+    return new AnswerError(message || 'Failed to send the answer', status)
 }
 
-async function postAnswer(questionId: number, answer: AgentQuestionAnswer): Promise<AgentQuestion> {
-    const res = await fetch(`/api/agent-questions/${questionId}/answer`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(answer),
-    })
-    const json = await res.json().catch(() => ({}))
-    if (!res.ok) throw new AnswerError(errorMessage(json), res.status)
-    return fromResource(json.data)
+function postAnswer(questionId: number, answer: AgentQuestionAnswer): Promise<AgentQuestion> {
+    return useHttp<AgentQuestionAnswer, { data: AgentQuestionResource }>(answer)
+        .post(`/api/agent-questions/${questionId}/answer`, { onError: throwValidationError })
+        .then(json => fromResource(json.data), error => { throw answerError(error) })
 }
 
 export function useAnswerQuestion() {

@@ -1,7 +1,8 @@
-import { usePage } from "@inertiajs/vue3"
+import { useHttp, usePage } from "@inertiajs/vue3"
 import { useMutation, useQuery, useQueryCache } from "@pinia/colada"
 import { computed } from "vue"
 import type { Workspace } from "@/types/type"
+import { failWith, throwValidationError, ValidationError } from "@/utils/http"
 
 export const WORKSPACES_QUERY_KEY = ["workspaces"]
 
@@ -14,29 +15,18 @@ export function fromWorkspacesDocument(doc: WorkspacesDocument): Workspace[] {
     return doc.data.map(({ id, attributes }) => ({ id: Number(id), ...attributes }))
 }
 
-/** The first message from the app's 422 body: `{ errors: { field: [message] } }`. */
-export function validationMessage(body: unknown): string | null {
-    const errors = (body as { errors?: Record<string, unknown> } | null)?.errors
-    const messages = errors ? Object.values(errors)[0] : null
-    const msg = Array.isArray(messages) ? messages[0] : null
-    return typeof msg === "string" ? msg.replace(/^Value error, /, "") : null
+function fetchWorkspaces(): Promise<Workspace[]> {
+    return useHttp<Record<string, never>, WorkspacesDocument>()
+        .get("/api/workspaces")
+        .then(fromWorkspacesDocument, failWith("Failed to fetch workspaces"))
 }
 
-async function fetchWorkspaces(): Promise<Workspace[]> {
-    const res = await fetch("/api/workspaces")
-    if (!res.ok) throw new Error("Failed to fetch workspaces")
-    return fromWorkspacesDocument(await res.json())
-}
-
-async function sendWorkspace(url: string, method: "POST" | "PATCH" | "DELETE", body?: WorkspaceFields) {
-    const res = await fetch(url, {
-        method,
-        headers: body ? { "Content-Type": "application/json" } : undefined,
-        body: body ? JSON.stringify(body) : undefined,
-    })
-    if (!res.ok) {
-        const message = res.status === 422 ? validationMessage(await res.json().catch(() => null)) : null
-        throw new Error(message ?? `Failed to ${method.toLowerCase()} workspace`)
+async function sendWorkspace(url: string, method: "post" | "patch" | "delete", fields: WorkspaceFields = {}) {
+    try {
+        await useHttp<WorkspaceFields>(fields)[method](url, { onError: throwValidationError })
+    } catch (error) {
+        if (error instanceof ValidationError && error.message) throw new Error(error.message)
+        throw new Error(`Failed to ${method} workspace`, { cause: error })
     }
 }
 
@@ -54,16 +44,16 @@ export default function useWorkspaces() {
     const invalidate = () => queryCache.invalidateQueries({ key: WORKSPACES_QUERY_KEY })
 
     const createMutation = useMutation({
-        mutation: (data: { name: string; description?: string }) => sendWorkspace("/api/workspaces", "POST", data),
+        mutation: (data: { name: string; description?: string }) => sendWorkspace("/api/workspaces", "post", data),
         onSuccess: invalidate,
     })
     const updateMutation = useMutation({
         mutation: ({ id, ...data }: { id: number } & WorkspaceFields) =>
-            sendWorkspace(`/api/workspaces/${id}`, "PATCH", data),
+            sendWorkspace(`/api/workspaces/${id}`, "patch", data),
         onSuccess: invalidate,
     })
     const destroyMutation = useMutation({
-        mutation: (id: number) => sendWorkspace(`/api/workspaces/${id}`, "DELETE"),
+        mutation: (id: number) => sendWorkspace(`/api/workspaces/${id}`, "delete"),
         onSuccess: invalidate,
     })
 

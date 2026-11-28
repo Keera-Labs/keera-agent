@@ -1,11 +1,11 @@
+import { useHttp } from '@inertiajs/vue3'
 import { useQuery } from '@pinia/colada'
 import { toValue, type MaybeRefOrGetter } from 'vue'
 import type { Command, CommandRun } from '@/components/commands/types'
+import { failedBody, failedStatus, throwValidationError, ValidationError } from '@/utils/http'
 
 type CommandResourceObject = { type: 'commands'; id: string; attributes: Omit<Command, 'id'> }
 type CommandRunResourceObject = { type: 'command_runs'; id: string; attributes: CommandRun }
-
-const JSON_API_HEADERS = { Accept: 'application/json' }
 
 export const COMMANDS_QUERY_KEY = ['commands']
 export const COMMAND_RUNS_QUERY_KEY = ['command-runs']
@@ -22,20 +22,24 @@ export function parseCommand(resource: CommandResourceObject): Command {
 
 const parseRun = (resource: CommandRunResourceObject): CommandRun => ({ id: resource.id, ...resource.attributes })
 
-async function request<T>(url: string, init: { method?: string; body?: object } = {}): Promise<T | null> {
-    const headers: Record<string, string> = { ...JSON_API_HEADERS }
-    if (init.body) headers['Content-Type'] = 'application/json'
-    const res = await fetch(url, {
-        method: init.method ?? 'GET',
-        headers,
-        body: init.body ? JSON.stringify(init.body) : undefined,
-    })
-    if (!res.ok) {
-        const body = await res.json().catch(() => null)
-        const message = [body?.detail, body?.error].find(m => typeof m === 'string')
-        throw new CommandRequestError(res.status, message ?? `Request failed (${res.status})`)
+type Method = 'get' | 'post' | 'patch' | 'delete'
+
+function requestError(error: unknown): unknown {
+    const status = failedStatus(error)
+    if (status === null) return error
+    const body = failedBody(error)
+    const message = error instanceof ValidationError
+        ? error.message
+        : [body?.detail, body?.error].find(m => typeof m === 'string') as string | undefined
+    return new CommandRequestError(status, message || `Request failed (${status})`)
+}
+
+async function request<T>(url: string, init: { method?: Method; body?: object } = {}): Promise<T | null> {
+    try {
+        return await useHttp<object, T | null>(init.body ?? {})[init.method ?? 'get'](url, { onError: throwValidationError })
+    } catch (error) {
+        throw requestError(error)
     }
-    return res.status === 204 ? null : res.json()
 }
 
 const worktreeQuery = (worktree: string | null) => (worktree ? `?${new URLSearchParams({ worktree })}` : '')
@@ -53,22 +57,22 @@ export async function fetchCommandRuns(projectId: number): Promise<CommandRun[]>
 export type CommandFields = Pick<Command, 'label' | 'command'>
 
 export async function createCommand(projectId: number, fields: CommandFields): Promise<Command> {
-    const document = await request<{ data: CommandResourceObject }>(`/api/projects/${projectId}/commands`, { method: 'POST', body: fields })
+    const document = await request<{ data: CommandResourceObject }>(`/api/projects/${projectId}/commands`, { method: 'post', body: fields })
     return parseCommand(document!.data)
 }
 
 export async function updateCommand(commandId: number, fields: Partial<CommandFields>): Promise<Command> {
-    const document = await request<{ data: CommandResourceObject }>(`/api/commands/${commandId}`, { method: 'PATCH', body: fields })
+    const document = await request<{ data: CommandResourceObject }>(`/api/commands/${commandId}`, { method: 'patch', body: fields })
     return parseCommand(document!.data)
 }
 
 export async function deleteCommand(commandId: number): Promise<void> {
-    await request(`/api/commands/${commandId}`, { method: 'DELETE' })
+    await request(`/api/commands/${commandId}`, { method: 'delete' })
 }
 
 export async function startCommandRun(commandId: number, worktree: string | null): Promise<CommandRun> {
     const document = await request<{ data: CommandRunResourceObject }>(`/api/commands/${commandId}/runs`, {
-        method: 'POST',
+        method: 'post',
         body: worktree ? { worktree } : {},
     })
     return parseRun(document!.data)
@@ -76,18 +80,18 @@ export async function startCommandRun(commandId: number, worktree: string | null
 
 export async function startAdhocRun(projectId: number, command: string, worktree: string | null): Promise<CommandRun> {
     const document = await request<{ data: CommandRunResourceObject }>(`/api/projects/${projectId}/command-runs`, {
-        method: 'POST',
+        method: 'post',
         body: { command, worktree },
     })
     return parseRun(document!.data)
 }
 
 export async function stopRunById(projectId: number, runId: string): Promise<void> {
-    await request(`/api/projects/${projectId}/command-runs/${encodeURIComponent(runId)}`, { method: 'DELETE' })
+    await request(`/api/projects/${projectId}/command-runs/${encodeURIComponent(runId)}`, { method: 'delete' })
 }
 
 export async function stopCommandRun(commandId: number, worktree: string | null): Promise<void> {
-    await request(`/api/commands/${commandId}/runs${worktreeQuery(worktree)}`, { method: 'DELETE' })
+    await request(`/api/commands/${commandId}/runs${worktreeQuery(worktree)}`, { method: 'delete' })
 }
 
 export function useCommands(projectIdSource: MaybeRefOrGetter<number | null>) {
