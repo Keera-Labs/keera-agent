@@ -13,10 +13,12 @@ import { applyUiFontSize } from '@/utils/uiFontSize'
 import type { Project, Workspace } from '@/types/type'
 import { projectColor } from './projectColor'
 import Sidebar from './Sidebar.vue'
+import { mockHttp } from '@/utils/mockHttp'
 
 const page = reactive<{ component: string; props: Record<string, unknown> }>({ component: 'Home', props: {} })
 
-vi.mock('@inertiajs/vue3', () => ({
+vi.mock('@inertiajs/vue3', async importOriginal => ({
+    ...await importOriginal<typeof import('@inertiajs/vue3')>(),
     usePage: () => page,
     router: { visit: vi.fn(), on: vi.fn(() => () => {}) },
 }))
@@ -115,7 +117,7 @@ beforeEach(() => {
     projectTasks = { rows: 0, total: 0 }
     page.component = 'Home'
     page.props = {}
-    vi.stubGlobal('fetch', vi.fn(fakeFetch))
+    mockHttp(vi.fn(fakeFetch))
     vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { cb(0); return 0 })
     localStorage.clear()
 })

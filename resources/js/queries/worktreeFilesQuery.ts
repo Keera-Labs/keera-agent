@@ -1,5 +1,7 @@
+import { useHttp } from '@inertiajs/vue3'
 import { useMutation, useQuery, useQueryCache } from '@pinia/colada'
 import { toValue, type MaybeRefOrGetter } from 'vue'
+import { failWith, throwValidationError, ValidationError } from '@/utils/http'
 
 type WorktreeFilesDocument = { data: { paths: string[] } }
 
@@ -7,28 +9,18 @@ export const worktreeFilesKey = (projectId: number) => ['worktree-files', projec
 
 const url = (projectId: number) => `/api/projects/${projectId}/worktree-files`
 
-type ValidationErrorDocument = { errors?: Record<string, string[]> }
-
-function validationMessage(body: unknown): string | undefined {
-    const errors = (body as ValidationErrorDocument | null)?.errors ?? {}
-    return Object.values(errors).flat()[0]?.replace(/^Value error, /, '')
+export function fetchWorktreeFiles(projectId: number): Promise<string[]> {
+    return useHttp<Record<string, never>, WorktreeFilesDocument>()
+        .get(url(projectId))
+        .then(document => document.data.paths, failWith('Failed to load worktree files'))
 }
 
-export async function fetchWorktreeFiles(projectId: number): Promise<string[]> {
-    const res = await fetch(url(projectId), { headers: { Accept: 'application/json' } })
-    if (!res.ok) throw new Error('Failed to load worktree files')
-    return ((await res.json()) as WorktreeFilesDocument).data.paths
-}
-
-export async function saveWorktreeFiles(projectId: number, paths: string[]): Promise<string[]> {
-    const res = await fetch(url(projectId), {
-        method: 'PUT',
-        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-        body: JSON.stringify({ paths }),
-    })
-    const body = await res.json().catch(() => null)
-    if (!res.ok) throw new Error(validationMessage(body) ?? 'Failed to save worktree files')
-    return (body as WorktreeFilesDocument).data.paths
+export function saveWorktreeFiles(projectId: number, paths: string[]): Promise<string[]> {
+    return useHttp<{ paths: string[] }, WorktreeFilesDocument>({ paths })
+        .put(url(projectId), { onError: throwValidationError })
+        .then(document => document.data.paths, error => {
+            throw new Error((error instanceof ValidationError && error.message) || 'Failed to save worktree files')
+        })
 }
 
 export function useWorktreeFiles(projectId: MaybeRefOrGetter<number>) {
