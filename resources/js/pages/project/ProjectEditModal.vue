@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useHttp } from '@inertiajs/vue3'
 import { ref, watch } from 'vue'
 import ProjectTemplatesModal from '@/components/modals/ProjectTemplatesModal.vue'
 import Modal from '@/components/ui/Modal.vue'
@@ -7,6 +8,7 @@ import useProjects from '@/queries/projectsQuery'
 import { useWorktreeFiles } from '@/queries/worktreeFilesQuery'
 import { color } from '@/tokens'
 import type { Project } from '@/types/type'
+import { failedStatus, throwValidationError } from '@/utils/http'
 
 const inputClass = 'bg-canvas border border-stroke rounded text-zinc-900 text-ui-13 py-[7px] px-2.5 outline-none w-full box-border font-mono'
 const labelClass = 'text-zinc-700 text-ui-11 uppercase tracking-[0.05em]'
@@ -60,17 +62,13 @@ async function save(close: () => void) {
             error.value = e instanceof Error ? e.message : 'Failed to save worktree files'
             return
         }
-        const res = await fetch(`/api/projects/${props.project.id}`, {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ path: path.value.trim() }),
-        })
-        if (!res.ok) { error.value = 'Something went wrong'; return }
-        void handleProjectUpdated(await res.json())
+        const project = await useHttp<{ path: string }, Project>({ path: path.value.trim() })
+            .patch(`/api/projects/${props.project.id}`, { onError: throwValidationError })
+        void handleProjectUpdated(project)
         saved.value = true
         setTimeout(close, 1000)
-    } catch {
-        error.value = 'Network error'
+    } catch (e) {
+        error.value = failedStatus(e) === null ? 'Network error' : 'Something went wrong'
     } finally {
         saving.value = false
     }

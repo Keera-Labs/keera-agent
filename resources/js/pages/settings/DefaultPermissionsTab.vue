@@ -1,8 +1,12 @@
 <script setup lang="ts">
+import { useHttp } from '@inertiajs/vue3'
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import TagInput from '@/components/ui/TagInput.vue'
 import { labelClass, submitBtnClass } from '@/components/ui/styles'
 import { color } from '@/tokens'
+import { errorMessage, throwValidationError } from '@/utils/http'
+
+type Permissions = { allow?: string[]; deny?: string[] }
 
 const allow = ref<string[]>([])
 const deny = ref<string[]>([])
@@ -13,8 +17,8 @@ const saved = ref(false)
 let savedTimer: ReturnType<typeof setTimeout> | undefined
 
 onMounted(() => {
-    fetch('/api/default-permissions')
-        .then(r => r.json())
+    useHttp<Record<string, never>, Permissions>()
+        .get('/api/default-permissions')
         .then(d => { allow.value = d.allow ?? []; deny.value = d.deny ?? [] })
         .catch(() => { error.value = 'Failed to load permissions' })
         .finally(() => { fetching.value = false })
@@ -27,20 +31,15 @@ async function save() {
     error.value = ''
     saved.value = false
     try {
-        const res = await fetch('/api/default-permissions', {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ allow: allow.value, deny: deny.value }),
-        })
-        const d = await res.json()
-        if (!res.ok) { error.value = d.error ?? 'Save failed'; return }
+        const d = await useHttp<{ allow: string[]; deny: string[] }, Permissions>({ allow: allow.value, deny: deny.value })
+            .patch('/api/default-permissions', { onError: throwValidationError })
         allow.value = d.allow ?? []
         deny.value = d.deny ?? []
         saved.value = true
         clearTimeout(savedTimer)
         savedTimer = setTimeout(() => { saved.value = false }, 2500)
-    } catch {
-        error.value = 'Network error'
+    } catch (e) {
+        error.value = errorMessage(e, 'Save failed', 'Network error')
     } finally {
         saving.value = false
     }

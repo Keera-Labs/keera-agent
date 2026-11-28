@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { usePage } from '@inertiajs/vue3'
+import { useHttp, usePage } from '@inertiajs/vue3'
 import { storeToRefs } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import Modal from '@/components/ui/Modal.vue'
 import { cancelBtnClass, inputClass, labelClass, submitBtnClass } from '@/components/ui/styles'
-import { normalizeAgent, type AgentFlags } from '@/queries/agentQuery'
+import { normalizeAgent, type AgentFlags, type AgentResource } from '@/queries/agentQuery'
 import { useAppLayoutStore } from '@/stores/appLayoutStore'
 import { useProjectStore } from '@/stores/projectStore'
 import { color } from '@/tokens'
@@ -17,6 +17,7 @@ import {
     type GlobalSettings,
 } from '@/types/provider'
 import AgentLaunchOptions from './AgentLaunchOptions.vue'
+import { errorMessage, throwValidationError } from '@/utils/http'
 
 /**
  * Self-contained "Add Agent" modal. Renders its own `trigger` slot and owns
@@ -130,27 +131,21 @@ async function handleSubmit(projectId: number, close: () => void) {
     error.value = ''
     loading.value = true
     try {
-        const res = await fetch(`/api/projects/${projectId}/agents`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                name: name.value,
-                agent_type: agentType.value,
-                description: description.value,
-                provider: provider.value,
-                model: model.value,
-                system_prompt: systemPrompt.value,
-                complexity: complexity.value,
-                flags: flags.value,
-                plan_mode: planMode.value,
-            }),
-        })
-        const data = await res.json()
-        if (!res.ok) { error.value = data.error ?? 'Something went wrong'; return }
+        const data = await useHttp<object, { data: AgentResource }>({
+            name: name.value,
+            agent_type: agentType.value,
+            description: description.value,
+            provider: provider.value,
+            model: model.value,
+            system_prompt: systemPrompt.value,
+            complexity: complexity.value,
+            flags: flags.value,
+            plan_mode: planMode.value,
+        }).post(`/api/projects/${projectId}/agents`, { onError: throwValidationError })
         layout.agentHook.addAgent(normalizeAgent(data.data))
         close()
-    } catch {
-        error.value = 'Network error'
+    } catch (e) {
+        error.value = errorMessage(e, 'Something went wrong', 'Network error')
     } finally {
         loading.value = false
     }

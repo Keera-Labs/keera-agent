@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { usePage } from '@inertiajs/vue3'
+import { useHttp, usePage } from '@inertiajs/vue3'
 import { computed, ref, watch } from 'vue'
 import { cancelBtnClass, flagRowClass, inputClass, labelClass, submitBtnClass, toggleClass } from '@/components/ui/styles'
 import { useAppLayoutStore } from '@/stores/appLayoutStore'
@@ -8,6 +8,7 @@ import type { AgentFlags, AgentTemplate } from '@/types/agent'
 import { AGENT_TYPE_COLORS, AGENT_TYPE_LABELS, DEFAULT_MODEL, DEFAULT_PROVIDER } from '@/types/agent'
 import type { GlobalSettings } from '@/types/provider'
 import { FALLBACK_PROVIDERS, modelsForProvider } from '@/types/provider'
+import { errorMessage, ignoreFailedResponse, throwValidationError } from '@/utils/http'
 
 /**
  * Per-project agent-template manager. The list is the project's EFFECTIVE
@@ -44,8 +45,9 @@ const models = computed(() => modelsForProvider(providers.value, provider.value)
 const dangerStyle = { color: color.danger, borderColor: color.danger }
 
 async function reload() {
-    const res = await fetch(`/api/projects/${props.projectId}/agent-templates`)
-    const data: AgentTemplate[] = res.ok ? await res.json() : []
+    const data = await useHttp<Record<string, never>, AgentTemplate[]>()
+        .get(`/api/projects/${props.projectId}/agent-templates`)
+        .catch(ignoreFailedResponse) ?? []
     templates.value = data
     loading.value = false
     layout.refetchAgentTemplates()
@@ -112,32 +114,26 @@ async function save() {
         const url = creating
             ? `/api/projects/${props.projectId}/agent-templates`
             : `/api/projects/${props.projectId}/agent-templates/${selected.value!.id}`
-        const res = await fetch(url, {
-            method: creating ? 'POST' : 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload),
-        })
-        if (!res.ok) { error.value = (await res.json()).error ?? 'Save failed'; return }
-        const saved: AgentTemplate = await res.json()
+        const saved = await useHttp<typeof payload, AgentTemplate>(payload)[creating ? 'post' : 'patch'](url, { onError: throwValidationError })
         const list = await reload()
         selected.value = list.find(t => t.id === saved.id) ?? saved
         isNew.value = false
-    } catch {
-        error.value = 'Network error'
+    } catch (e) {
+        error.value = errorMessage(e, 'Save failed', 'Network error')
     } finally {
         saving.value = false
     }
 }
 
 async function revertOverride(tpl: AgentTemplate) {
-    await fetch(`/api/projects/${props.projectId}/agent-templates/${tpl.id}`, { method: 'DELETE' })
+    await useHttp().delete(`/api/projects/${props.projectId}/agent-templates/${tpl.id}`).catch(ignoreFailedResponse)
     await reload()
     selected.value = null
     isNew.value = false
 }
 
 async function resetAll() {
-    await fetch(`/api/projects/${props.projectId}/agent-templates/reset`, { method: 'POST' })
+    await useHttp().post(`/api/projects/${props.projectId}/agent-templates/reset`).catch(ignoreFailedResponse)
     await reload()
     selected.value = null
     isNew.value = false

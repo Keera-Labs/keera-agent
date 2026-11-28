@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { router, usePage } from '@inertiajs/vue3'
+import { router, useHttp, usePage } from '@inertiajs/vue3'
 import { computed, ref } from 'vue'
 import { cancelBtnClass, flagRowClass, inputClass, labelClass, submitBtnClass, toggleClass } from '@/components/ui/styles'
 import type { Complexity, ComplexityModels, ComplexityThinkingLevels, GlobalSettings, ProviderDistribution } from '@/types/provider'
 import { FALLBACK_PROVIDERS, reconcileComplexityModels, reconcileThinkingLevels } from '@/types/provider'
+import { errorMessage, throwValidationError } from '@/utils/http'
 
 const COMPLEXITY_LABELS: [Complexity, string][] = [
     ['easy', 'Easy'],
@@ -15,6 +16,16 @@ const DISTRIBUTION_MODES: [ProviderDistribution, string, string][] = [
     ['default', 'Default provider', 'Agents without an explicit provider use the default provider.'],
     ['even', 'Distribute evenly', 'Agents without an explicit provider go to the selected provider with the fewest agents in the project.'],
 ]
+
+type SavedProviderSettings = {
+    provider_models: Record<string, string[]>
+    default_provider: string
+    enforce_default_provider: boolean
+    provider_distribution: ProviderDistribution
+    distribution_providers: string[]
+    complexity_models: Record<string, Partial<ComplexityModels>>
+    complexity_thinking_levels?: Record<string, Partial<ComplexityThinkingLevels>>
+}
 
 const page = usePage<{ global_settings?: GlobalSettings }>()
 const settings = page.props.global_settings
@@ -87,27 +98,21 @@ async function save() {
     saved.value = false
     error.value = ''
     try {
-        const response = await fetch('/api/global-settings', {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                provider_models: Object.fromEntries(
-                    providers.value.map(provider => [provider.slug, cleanModels(models.value[provider.slug])]),
-                ),
-                default_provider: defaultProvider.value,
-                enforce_default_provider: enforceDefaultProvider.value,
-                provider_distribution: providerDistribution.value,
-                distribution_providers: distributionProviders.value,
-                complexity_models: Object.fromEntries(
-                    providers.value.map(provider => [provider.slug, resolvedComplexityModels(provider.slug)]),
-                ),
-                complexity_thinking_levels: Object.fromEntries(
-                    providers.value.map(provider => [provider.slug, resolvedThinkingLevels(provider.slug)]),
-                ),
-            }),
-        })
-        const data = await response.json()
-        if (!response.ok) { error.value = data.error ?? 'Save failed'; return }
+        const data = await useHttp<object, SavedProviderSettings>({
+            provider_models: Object.fromEntries(
+                providers.value.map(provider => [provider.slug, cleanModels(models.value[provider.slug])]),
+            ),
+            default_provider: defaultProvider.value,
+            enforce_default_provider: enforceDefaultProvider.value,
+            provider_distribution: providerDistribution.value,
+            distribution_providers: distributionProviders.value,
+            complexity_models: Object.fromEntries(
+                providers.value.map(provider => [provider.slug, resolvedComplexityModels(provider.slug)]),
+            ),
+            complexity_thinking_levels: Object.fromEntries(
+                providers.value.map(provider => [provider.slug, resolvedThinkingLevels(provider.slug)]),
+            ),
+        }).patch('/api/global-settings', { onError: throwValidationError })
         models.value = data.provider_models
         defaultProvider.value = data.default_provider
         enforceDefaultProvider.value = data.enforce_default_provider
@@ -117,8 +122,8 @@ async function save() {
         thinkingLevels.value = data.complexity_thinking_levels ?? {}
         saved.value = true
         router.reload({ only: ['global_settings'] })
-    } catch {
-        error.value = 'Network error'
+    } catch (e) {
+        error.value = errorMessage(e, 'Save failed', 'Network error')
     } finally {
         saving.value = false
     }

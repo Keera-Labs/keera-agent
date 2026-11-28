@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { usePage } from '@inertiajs/vue3'
+import { useHttp, usePage } from '@inertiajs/vue3'
 import { computed, ref } from 'vue'
 import Modal from '@/components/ui/Modal.vue'
 import { cancelBtnClass, inputClass, labelClass, submitBtnClass } from '@/components/ui/styles'
@@ -8,6 +8,7 @@ import { useAppLayoutStore } from '@/stores/appLayoutStore'
 import { color } from '@/tokens'
 import { AGENT_TYPE_COLORS, AGENT_TYPE_LABELS, DEFAULT_MODEL, DEFAULT_PROVIDER } from '@/types/agent'
 import { FALLBACK_PROVIDERS, modelsForProvider, type GlobalSettings } from '@/types/provider'
+import { errorMessage, throwValidationError } from '@/utils/http'
 import AgentLaunchOptions from './AgentLaunchOptions.vue'
 
 /**
@@ -77,26 +78,20 @@ async function handleSubmit(close: () => void) {
     error.value = ''
     loading.value = true
     try {
-        const res = await fetch(`/api/agents/${props.agent.id}`, {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                name: trimmedName,
-                agent_type: agentType.value,
-                description: description.value.trim() || null,
-                provider: provider.value,
-                model: model.value,
-                system_prompt: systemPrompt.value.trim() || null,
-                flags: flags.value,
-                plan_mode: planMode.value,
-            }),
-        })
-        const data = await res.json()
-        if (!res.ok) { error.value = data.error ?? 'Something went wrong'; return }
+        await useHttp({
+            name: trimmedName,
+            agent_type: agentType.value,
+            description: description.value.trim() || null,
+            provider: provider.value,
+            model: model.value,
+            system_prompt: systemPrompt.value.trim() || null,
+            flags: flags.value,
+            plan_mode: planMode.value,
+        }).patch(`/api/agents/${props.agent.id}`, { onError: throwValidationError })
         layout.agentHook.invalidate()
         close()
-    } catch {
-        error.value = 'Network error'
+    } catch (e) {
+        error.value = errorMessage(e, 'Something went wrong', 'Network error')
     } finally {
         loading.value = false
     }
