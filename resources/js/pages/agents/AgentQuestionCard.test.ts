@@ -6,8 +6,9 @@ import type { AgentQuestion } from '@/queries/agentQuestionsQuery'
 import AgentQuestionCard from './AgentQuestionCard.vue'
 import { useToastStore } from '@/stores/toastStore'
 import { installPinia } from './testing'
+import { mockHttp } from '@/utils/mockHttp'
 
-vi.mock('@inertiajs/vue3', () => ({ router: { visit: vi.fn() } }))
+vi.mock('@inertiajs/vue3', async importOriginal => ({ ...await importOriginal<typeof import('@inertiajs/vue3')>(), router: { visit: vi.fn() } }))
 
 function question(overrides: Partial<AgentQuestion> = {}): AgentQuestion {
     return {
@@ -35,7 +36,7 @@ beforeEach(() => {
     vi.setSystemTime(new Date('2026-10-22T10:12:00Z'))
     posts = []
     response = { ok: true, body: { data: { id: '5', attributes: {} } } }
-    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+    mockHttp(vi.fn((url: string, init?: RequestInit) => {
         if (init?.method === 'POST') posts.push({ url, body: JSON.parse(String(init.body)) })
         return Promise.resolve({ ok: response.ok, status: response.status ?? (response.ok ? 200 : 500), json: () => Promise.resolve(response.body) })
     }))

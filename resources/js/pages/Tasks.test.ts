@@ -6,6 +6,7 @@ import type { ProjectAgent } from '@/queries/agentQuery'
 import type { Task } from '@/types/type'
 import Tasks from './Tasks.vue'
 import TasksView from './tasks/TasksView.vue'
+import { mockHttp } from '@/utils/mockHttp'
 
 const pageProps = reactive<{ project: string; project_id: number | null; tasks?: Task[] }>({
     project: 'web',
@@ -14,7 +15,8 @@ const pageProps = reactive<{ project: string; project_id: number | null; tasks?:
 })
 const reload = vi.fn()
 
-vi.mock('@inertiajs/vue3', () => ({
+vi.mock('@inertiajs/vue3', async importOriginal => ({
+    ...await importOriginal<typeof import('@inertiajs/vue3')>(),
     usePage: () => ({ props: pageProps }),
     router: { reload: (...args: unknown[]) => reload(...args) },
 }))
@@ -45,7 +47,7 @@ function mountPage() {
 }
 
 beforeEach(() => {
-    vi.stubGlobal('fetch', fetchMock)
+    mockHttp(fetchMock)
     pageProps.tasks = [task]
 })
 

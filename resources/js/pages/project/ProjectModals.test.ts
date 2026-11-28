@@ -6,6 +6,7 @@ import type { Project, Workspace } from '@/types/type'
 import ProjectDeleteModal from './ProjectDeleteModal.vue'
 import ProjectEditModal from './ProjectEditModal.vue'
 import ProjectMoveModal from './ProjectMoveModal.vue'
+import { mockHttp } from '@/utils/mockHttp'
 
 const projects = vi.hoisted(() => ({
     handleMoveProject: vi.fn(),
@@ -151,7 +152,7 @@ describe('ProjectEditModal', () => {
     it('saves the trimmed path, confirms, then closes', async () => {
         vi.useFakeTimers()
         const updated = { ...project, path: '/new/path' }
-        vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve(updated) })))
+        mockHttp(vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve(updated) })))
         await open(ProjectEditModal)
 
         const input = dialog()!.querySelector<HTMLInputElement>('input[name="path"]')!
@@ -173,7 +174,7 @@ describe('ProjectEditModal', () => {
     })
 
     it('shows an error when the save fails', async () => {
-        vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({ ok: false, json: () => Promise.resolve({}) })))
+        mockHttp(vi.fn(() => Promise.resolve({ ok: false, json: () => Promise.resolve({}) })))
         await open(ProjectEditModal)
 
         dialog()!.querySelector('form')!.dispatchEvent(new Event('submit'))
@@ -184,7 +185,7 @@ describe('ProjectEditModal', () => {
     })
 
     it('lists, adds and removes worktree files, then saves them', async () => {
-        vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve(project) })))
+        mockHttp(vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve(project) })))
         await open(ProjectEditModal)
 
         const section = dialog()!.querySelector('[data-testid="worktree-files"]')!
@@ -207,7 +208,7 @@ describe('ProjectEditModal', () => {
     })
 
     it('shows the validation error when worktree files are rejected', async () => {
-        vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve(project) })))
+        mockHttp(vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve(project) })))
         worktreeFiles.save.mockRejectedValue(new Error("'../.env' must be a path relative to the project root"))
         await open(ProjectEditModal)
 
@@ -219,7 +220,7 @@ describe('ProjectEditModal', () => {
     })
 
     it('leaves the project untouched when worktree files are rejected', async () => {
-        vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve(project) })))
+        mockHttp(vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve(project) })))
         worktreeFiles.save.mockRejectedValue(new Error("'/etc/passwd' must be a path relative to the project root"))
         await open(ProjectEditModal)
 
@@ -233,7 +234,7 @@ describe('ProjectEditModal', () => {
     it('saves worktree files before patching the project', async () => {
         const order: string[] = []
         worktreeFiles.save.mockImplementation((paths: string[]) => { order.push('worktree-files'); return Promise.resolve(paths) })
-        vi.stubGlobal('fetch', vi.fn(() => { order.push('project'); return Promise.resolve({ ok: true, json: () => Promise.resolve(project) }) }))
+        mockHttp(vi.fn(() => { order.push('project'); return Promise.resolve({ ok: true, json: () => Promise.resolve(project) }) }))
         await open(ProjectEditModal)
 
         dialog()!.querySelector('form')!.dispatchEvent(new Event('submit'))
@@ -243,7 +244,7 @@ describe('ProjectEditModal', () => {
     })
 
     it('keeps edits made before a late refetch resolves', async () => {
-        vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve(project) })))
+        mockHttp(vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve(project) })))
         await open(ProjectEditModal)
 
         const section = dialog()!.querySelector('[data-testid="worktree-files"]')!
@@ -262,7 +263,7 @@ describe('ProjectEditModal', () => {
     })
 
     it('takes the refetched list when nothing was edited', async () => {
-        vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve(project) })))
+        mockHttp(vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve(project) })))
         await open(ProjectEditModal)
 
         worktreeFiles.fetched.value = ['.env', '.env.local']

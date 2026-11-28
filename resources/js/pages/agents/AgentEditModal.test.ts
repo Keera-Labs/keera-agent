@@ -6,10 +6,12 @@ import { createPinia } from 'pinia'
 import { h, reactive } from 'vue'
 import type { ProjectAgent } from '@/queries/agentQuery'
 import AgentEditModal from './AgentEditModal.vue'
+import { mockHttp } from '@/utils/mockHttp'
 
 const page = reactive<{ component: string; props: Record<string, unknown> }>({ component: 'agents/Detail', props: {} })
 
-vi.mock('@inertiajs/vue3', () => ({
+vi.mock('@inertiajs/vue3', async importOriginal => ({
+    ...await importOriginal<typeof import('@inertiajs/vue3')>(),
     usePage: () => page,
     router: { visit: vi.fn() },
 }))
@@ -61,7 +63,7 @@ beforeEach(() => {
     calls = []
     patchResponse = { ok: true, body: { data: { type: 'agents', id: '5', attributes: {} } } }
     page.props = {}
-    vi.stubGlobal('fetch', vi.fn(fakeFetch))
+    mockHttp(vi.fn(fakeFetch))
     vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { cb(0); return 0 })
 })
 

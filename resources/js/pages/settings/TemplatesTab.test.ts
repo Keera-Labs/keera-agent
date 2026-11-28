@@ -6,8 +6,10 @@ import { createPinia } from 'pinia'
 import { reactive } from 'vue'
 import type { AgentTemplate } from '@/types/agent'
 import TemplatesTab from './TemplatesTab.vue'
+import { mockHttp } from '@/utils/mockHttp'
 
-vi.mock('@inertiajs/vue3', () => ({
+vi.mock('@inertiajs/vue3', async importOriginal => ({
+    ...await importOriginal<typeof import('@inertiajs/vue3')>(),
     usePage: () => reactive({ props: {} }),
 }))
 
@@ -27,7 +29,7 @@ beforeEach(() => {
         if (method === 'PATCH') body = { ...template(), ...JSON.parse(init!.body as string) }
         return Promise.resolve({ ok: true, json: () => Promise.resolve(body) })
     })
-    vi.stubGlobal('fetch', fetchMock)
+    mockHttp(fetchMock)
 })
 
 afterEach(() => {

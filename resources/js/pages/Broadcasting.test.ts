@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import Broadcasting from './Broadcasting.vue'
+import { mockHttp } from '@/utils/mockHttp'
 
 const pusher = vi.hoisted(() => ({
     connectionHandlers: {} as Record<string, (arg?: unknown) => void>,
@@ -25,7 +26,7 @@ let fetchMock: ReturnType<typeof vi.fn>
 
 beforeEach(() => {
     fetchMock = vi.fn()
-    vi.stubGlobal('fetch', fetchMock)
+    mockHttp(fetchMock)
     Element.prototype.scrollIntoView = vi.fn()
 })
 

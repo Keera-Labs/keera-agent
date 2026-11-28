@@ -9,10 +9,12 @@ import type { AgentTemplate } from '@/types/agent'
 import { modelForProviderComplexity } from '@/types/provider'
 import type { Project } from '@/types/type'
 import AgentAddModal from './AgentAddModal.vue'
+import { mockHttp } from '@/utils/mockHttp'
 
 const page = reactive<{ component: string; props: Record<string, unknown> }>({ component: 'agents/Detail', props: {} })
 
-vi.mock('@inertiajs/vue3', () => ({
+vi.mock('@inertiajs/vue3', async importOriginal => ({
+    ...await importOriginal<typeof import('@inertiajs/vue3')>(),
     usePage: () => page,
     router: { visit: vi.fn() },
 }))
@@ -90,7 +92,7 @@ beforeEach(() => {
     existingAgents = 0
     posts = []
     page.props = { global_settings: { default_provider: 'claude', max_agents_per_project: 3 } }
-    vi.stubGlobal('fetch', vi.fn(fakeFetch))
+    mockHttp(vi.fn(fakeFetch))
     vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { cb(0); return 0 })
 })
 

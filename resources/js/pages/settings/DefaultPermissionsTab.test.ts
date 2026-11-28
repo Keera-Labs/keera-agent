@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import DefaultPermissionsTab from './DefaultPermissionsTab.vue'
+import { mockHttp } from '@/utils/mockHttp'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -13,7 +14,7 @@ describe('DefaultPermissionsTab', () => {
                 ? JSON.parse(init.body as string)
                 : { allow: ['Read'], deny: ['Bash(rm *)'] }),
         }))
-        vi.stubGlobal('fetch', fetchMock)
+        mockHttp(fetchMock)
         const w = mount(DefaultPermissionsTab)
         await flushPromises()
 
@@ -33,7 +34,7 @@ describe('DefaultPermissionsTab', () => {
     })
 
     it('accepts a rule containing a comma as a single tag', async () => {
-        vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({
+        mockHttp(vi.fn(() => Promise.resolve({
             ok: true,
             json: () => Promise.resolve({ allow: [], deny: [] }),
         })))
@@ -52,7 +53,7 @@ describe('DefaultPermissionsTab', () => {
     })
 
     it('shows the server error when saving fails', async () => {
-        vi.stubGlobal('fetch', vi.fn((_url: string, init?: RequestInit) => Promise.resolve({
+        mockHttp(vi.fn((_url: string, init?: RequestInit) => Promise.resolve({
             ok: init?.method !== 'PATCH',
             json: () => Promise.resolve(init?.method === 'PATCH' ? { error: 'Invalid rule' } : { allow: [], deny: [] }),
         })))

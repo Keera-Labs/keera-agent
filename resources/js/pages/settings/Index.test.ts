@@ -6,8 +6,10 @@ import { createPinia } from 'pinia'
 import { reactive } from 'vue'
 import { useAppLayoutStore } from '@/stores/appLayoutStore'
 import Settings from './Index.vue'
+import { mockHttp } from '@/utils/mockHttp'
 
-vi.mock('@inertiajs/vue3', () => ({
+vi.mock('@inertiajs/vue3', async importOriginal => ({
+    ...await importOriginal<typeof import('@inertiajs/vue3')>(),
     Head: { render: () => null },
     usePage: () => reactive({ component: 'settings/Index', url: '/settings', props: {} }),
     router: { visit: vi.fn() },
@@ -21,7 +23,7 @@ function mountAt(url: string) {
 }
 
 beforeEach(() => {
-    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({ ok: false, json: () => Promise.resolve({}) })))
+    mockHttp(vi.fn(() => Promise.resolve({ ok: false, json: () => Promise.resolve({}) })))
 })
 
 afterEach(() => vi.unstubAllGlobals())

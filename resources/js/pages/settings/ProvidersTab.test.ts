@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { reactive } from 'vue'
 import ProvidersTab from './ProvidersTab.vue'
+import { mockHttp } from '@/utils/mockHttp'
 
 const { reload, globalSettings } = vi.hoisted(() => ({
     reload: vi.fn(),
@@ -22,7 +23,8 @@ function resetGlobalSettings() {
 }
 resetGlobalSettings()
 
-vi.mock('@inertiajs/vue3', () => ({
+vi.mock('@inertiajs/vue3', async importOriginal => ({
+    ...await importOriginal<typeof import('@inertiajs/vue3')>(),
     usePage: () => reactive({ props: { global_settings: globalSettings } }),
     router: { reload },
 }))
@@ -41,7 +43,7 @@ describe('ProvidersTab', () => {
                 json: () => Promise.resolve({ ...body, provider_models: body.provider_models }),
             })
         })
-        vi.stubGlobal('fetch', fetchMock)
+        mockHttp(fetchMock)
         const w = mount(ProvidersTab)
 
         await w.get('button[aria-label="Enforce default provider"]').trigger('click')
@@ -72,7 +74,7 @@ describe('ProvidersTab', () => {
             ok: true,
             json: () => Promise.resolve(JSON.parse(init?.body as string)),
         }))
-        vi.stubGlobal('fetch', fetchMock)
+        mockHttp(fetchMock)
         const w = mount(ProvidersTab)
 
         const medium = w.get<HTMLSelectElement>('select[aria-label="Codex Medium thinking level"]')
@@ -103,7 +105,7 @@ describe('ProvidersTab', () => {
             ok: true,
             json: () => Promise.resolve(JSON.parse(init?.body as string)),
         }))
-        vi.stubGlobal('fetch', fetchMock)
+        mockHttp(fetchMock)
         const w = mount(ProvidersTab)
 
         expect((w.get('select[aria-label="Default provider"]').element as HTMLSelectElement).value).toBe('gemini')
@@ -128,7 +130,7 @@ describe('ProvidersTab', () => {
             ok: true,
             json: () => Promise.resolve(JSON.parse(init?.body as string)),
         }))
-        vi.stubGlobal('fetch', fetchMock)
+        mockHttp(fetchMock)
         const w = mount(ProvidersTab)
 
         expect(w.find('input[aria-label="Distribute to Codex"]').exists()).toBe(false)
@@ -144,7 +146,7 @@ describe('ProvidersTab', () => {
 
     it('blocks saving even distribution with no provider checked', async () => {
         const fetchMock = vi.fn()
-        vi.stubGlobal('fetch', fetchMock)
+        mockHttp(fetchMock)
         const w = mount(ProvidersTab)
 
         await w.get('input[aria-label="Distribute evenly"]').setValue(true)
@@ -157,7 +159,7 @@ describe('ProvidersTab', () => {
     })
 
     it('shows the server error when saving fails', async () => {
-        vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({ ok: false, json: () => Promise.resolve({ error: 'Nope' }) })))
+        mockHttp(vi.fn(() => Promise.resolve({ ok: false, json: () => Promise.resolve({ error: 'Nope' }) })))
         const w = mount(ProvidersTab)
 
         await w.findAll('button').find(b => b.text() === 'Save provider settings')!.trigger('click')
