@@ -174,7 +174,7 @@ describe('ProjectOverview', () => {
         await deleteButtons[1].trigger('click')
         await flushPromises()
         await click('confirm-delete-agent-confirm')
-        expect(fetch).toHaveBeenCalledWith('/api/agents/12', { method: 'DELETE' })
+        expect(fetch).toHaveBeenCalledWith('/api/agents/12', expect.objectContaining({ method: 'DELETE' }))
         expect(dialog()).toBeNull()
     })
 

@@ -1,7 +1,9 @@
+import { useHttp } from '@inertiajs/vue3'
 import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import { applyTerminalFont } from '@/composables/useTerminalSessions'
 import { clampFontSize, fontStack, type FontFamilyId } from '@/editor/fonts'
+import { failWith, throwValidationError } from '@/utils/http'
 
 export interface FileTreeFilters {
     hide_hidden: boolean
@@ -35,10 +37,12 @@ const cleanPatterns = (patterns: string[]) => patterns.map(p => p.trim()).filter
 
 export type SaveState = 'idle' | 'saving' | 'saved' | 'error'
 
-async function request(init?: RequestInit): Promise<EditorSettingsAttributes> {
-    const res = await fetch(EDITOR_SETTINGS_URL, init)
-    if (!res.ok) throw new Error(`Failed to ${init?.method === 'PATCH' ? 'save' : 'load'} editor settings`)
-    return (await res.json()).data.attributes
+type SettingsDocument = { data: { attributes: EditorSettingsAttributes } }
+
+function request(changes?: object): Promise<EditorSettingsAttributes> {
+    const http = useHttp<object, SettingsDocument>(changes ?? {})
+    const sent = changes ? http.patch(EDITOR_SETTINGS_URL, { onError: throwValidationError }) : http.get(EDITOR_SETTINGS_URL)
+    return sent.then(document => document.data.attributes, failWith(`Failed to ${changes ? 'save' : 'load'} editor settings`))
 }
 
 /**
@@ -91,13 +95,9 @@ export const useEditorSettingsStore = defineStore('editorSettings', () => {
         error.value = ''
         try {
             accept(await request({
-                method: 'PATCH',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    ...values,
-                    font_size: clampFontSize(values.font_size),
-                    hidden_patterns: cleanPatterns(values.hidden_patterns),
-                }),
+                ...values,
+                font_size: clampFontSize(values.font_size),
+                hidden_patterns: cleanPatterns(values.hidden_patterns),
             }))
             saveState.value = 'saved'
         } catch (e) {

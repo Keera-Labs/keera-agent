@@ -185,7 +185,7 @@ describe('SessionTabs', () => {
         await clickClose(w, 'Frontend Engineer with a very long name')
         await clickDialog('confirm-delete-agent-confirm')
 
-        expect(fetch).toHaveBeenCalledWith(`/api/agents/${ENGINEER}`, { method: 'DELETE' })
+        expect(fetch).toHaveBeenCalledWith(`/api/agents/${ENGINEER}`, expect.objectContaining({ method: 'DELETE' }))
         expect(dialog()).toBeNull()
         expect(session.ws.close).toHaveBeenCalled()
         expect(store.agentSessions.has(ENGINEER)).toBe(false)
@@ -218,7 +218,7 @@ describe('SessionTabs', () => {
 
         await clickDialog('confirm-delete-agent-confirm')
 
-        expect(fetch).toHaveBeenCalledWith(`/api/agents/${PM}`, { method: 'DELETE' })
+        expect(fetch).toHaveBeenCalledWith(`/api/agents/${PM}`, expect.objectContaining({ method: 'DELETE' }))
         expect(fetch).not.toHaveBeenCalledWith(`/api/agents/${ENGINEER}`, expect.anything())
         expect(dialog()).toBeNull()
         expect(pmSession.ws.close).toHaveBeenCalled()
@@ -235,7 +235,7 @@ describe('SessionTabs', () => {
         await clickClose(w, 'Frontend Engineer with a very long name')
         await clickDialog('confirm-delete-agent-confirm')
 
-        expect(fetch).toHaveBeenCalledWith(`/api/agents/${ENGINEER}`, { method: 'DELETE' })
+        expect(fetch).toHaveBeenCalledWith(`/api/agents/${ENGINEER}`, expect.objectContaining({ method: 'DELETE' }))
         expect(tabNames(w)).toEqual(['PM'])
         expect(store.activeAgentId).toBe(PM)
         expect(router.visit).not.toHaveBeenCalled()

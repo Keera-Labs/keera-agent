@@ -309,11 +309,11 @@ describe('SourceControl', () => {
             await w.findAll('[role="menuitem"]').find(b => b.text() === action)!.trigger('click')
             await flushPromises()
         }
-        expect(fetchMock.mock.calls.filter(([url, init]) => url.endsWith('/branch-changes') && !init?.method)).toHaveLength(3)
+        expect(fetchMock.mock.calls.filter(([url, init]) => url.endsWith('/branch-changes') && init?.method === 'GET')).toHaveLength(3)
     })
 
     describe('window focus', () => {
-        const gets = (path: string) => fetchMock.mock.calls.filter(([url, init]) => url.startsWith(`/api/projects/9/git${path}`) && !init?.method).length
+        const gets = (path: string) => fetchMock.mock.calls.filter(([url, init]) => url.startsWith(`/api/projects/9/git${path}`) && init?.method === 'GET').length
         // Past the 5s staleTime of status and branch changes, within the 30s of the pull request lookup.
         const AWAY_MS = 10_000
 

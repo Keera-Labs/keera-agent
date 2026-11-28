@@ -1,7 +1,9 @@
+import { useHttp } from '@inertiajs/vue3'
 import { useMutation, useQuery, useQueryCache } from '@pinia/colada'
 import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 import { useRefetchInterval } from '@/composables/useRefetchInterval'
 import { AGENT_SUMMARIES_QUERY_KEY } from '@/queries/agentSummariesQuery'
+import { errorMessage, failedBody, failedStatus, failWith, throwValidationError } from '@/utils/http'
 
 export interface AgentFlags {
     dangerously_skip_permissions?: boolean
@@ -84,12 +86,13 @@ export function normalizeAgent(resource: AgentResource): ProjectAgent {
     }
 }
 
-async function fetchAgents(projectId: number): Promise<ProjectAgent[]> {
-    const res = await fetch(`/api/projects/${projectId}/agents`)
-    if (!res.ok) throw new Error('Failed to fetch agents')
-    const json = await res.json()
-    return ((json.data ?? []) as AgentResource[]).map(normalizeAgent)
+function fetchAgents(projectId: number): Promise<ProjectAgent[]> {
+    return useHttp<Record<string, never>, { data?: AgentResource[] }>()
+        .get(`/api/projects/${projectId}/agents`)
+        .then(json => (json.data ?? []).map(normalizeAgent), failWith('Failed to fetch agents'))
 }
+
+type McpResponse = { result?: { content?: { text?: string }[] }; error?: { message?: string } } | null
 
 export function useAgents(projectIdSource: MaybeRefOrGetter<number | null>) {
     const queryCache = useQueryCache()
@@ -117,23 +120,18 @@ export function useAgents(projectIdSource: MaybeRefOrGetter<number | null>) {
         setAgents(prev => (prev.some(a => a.id === agent.id) ? prev : [...prev, agent]))
 
     const create = useMutation({
-        mutation: async (data: Partial<ProjectAgent> & { name: string }) => {
-            const res = await fetch(`/api/projects/${projectId()}/agents`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(data),
-            })
-            if (!res.ok) throw new Error('Failed to create agent')
-            const json = await res.json()
-            return normalizeAgent(json.data as AgentResource)
-        },
+        mutation: (data: Partial<ProjectAgent> & { name: string }) =>
+            useHttp<object, { data: AgentResource }>(data)
+                .post(`/api/projects/${projectId()}/agents`, { onError: throwValidationError })
+                .then(json => normalizeAgent(json.data), failWith('Failed to create agent')),
         onSuccess: addAgent,
     })
 
     const remove = useMutation({
         mutation: async (agentId: number) => {
-            const res = await fetch(`/api/agents/${agentId}`, { method: 'DELETE' })
-            if (!res.ok) throw new Error('Failed to delete agent')
+            await useHttp()
+                .delete(`/api/agents/${agentId}`, { onError: throwValidationError })
+                .catch(failWith('Failed to delete agent'))
             return agentId
         },
         onSuccess: agentId => setAgents(prev => prev.filter(a => a.id !== agentId)),
@@ -144,36 +142,32 @@ export function useAgents(projectIdSource: MaybeRefOrGetter<number | null>) {
             agentId,
             ...fields
         }: { agentId: number } & Partial<Pick<ProjectAgent, 'name' | 'description' | 'agent_type' | 'provider' | 'model' | 'system_prompt'> & { flags: AgentFlags }>) => {
-            const res = await fetch(`/api/agents/${agentId}`, {
-                method: 'PATCH',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(fields),
-            })
-            if (!res.ok) throw new Error('Failed to update agent')
-            const json = await res.json()
-            return normalizeAgent(json.data as AgentResource)
+            const json = await useHttp<object, { data: AgentResource }>(fields)
+                .patch(`/api/agents/${agentId}`, { onError: throwValidationError })
+                .catch(failWith('Failed to update agent'))
+            return normalizeAgent(json.data)
         },
         onSuccess: updated => setAgents(prev => prev.map(a => (a.id === updated.id ? { ...a, ...updated } : a))),
     })
 
     const adoptWork = useMutation({
-        mutation: async (agentId: number) => {
-            const res = await fetch(`/api/agents/${agentId}/adopt-work`, { method: 'POST' })
-            const json = await res.json().catch(() => ({}))
-            if (!res.ok) {
-                throw new Error((json as { error?: string }).error || 'Failed to adopt agent work')
-            }
-            return json as { ok: boolean; branch: string; worktree: string }
-        },
+        mutation: (agentId: number) =>
+            useHttp<Record<string, never>, { ok: boolean; branch: string; worktree: string }>()
+                .post(`/api/agents/${agentId}/adopt-work`, { onError: throwValidationError })
+                .catch((error: unknown) => {
+                    if (failedStatus(error) === null) throw error
+                    throw new Error(errorMessage(error, 'Failed to adopt agent work') || 'Failed to adopt agent work')
+                }),
     })
 
     const setDefault = async (agentId: number): Promise<boolean> => {
-        const res = await fetch(`/api/projects/${projectId()}/default-agent`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ agent_id: agentId }),
-        })
-        return res.ok
+        try {
+            await useHttp({ agent_id: agentId }).post(`/api/projects/${projectId()}/default-agent`, { onError: throwValidationError })
+            return true
+        } catch (error) {
+            if (failedStatus(error) === null) throw error
+            return false
+        }
     }
 
     const spawnViaMCP = async (
@@ -184,32 +178,30 @@ export function useAgents(projectIdSource: MaybeRefOrGetter<number | null>) {
         complexity: string,
         taskId?: number,
     ): Promise<{ success: boolean; text: string }> => {
-        const res = await fetch('/mcp', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'X-Project-Path': projectPath,
-            },
-            body: JSON.stringify({
-                jsonrpc: '2.0',
-                id: Date.now(),
-                method: 'tools/call',
-                params: {
-                    name: 'spawn_agent',
-                    arguments: {
-                        project_path: projectPath,
-                        name,
-                        agent_type: agentType,
-                        message,
-                        complexity,
-                        ...(taskId != null ? { task_id: taskId } : {}),
-                    },
+        const data = await useHttp<object, McpResponse>({
+            jsonrpc: '2.0',
+            id: Date.now(),
+            method: 'tools/call',
+            params: {
+                name: 'spawn_agent',
+                arguments: {
+                    project_path: projectPath,
+                    name,
+                    agent_type: agentType,
+                    message,
+                    complexity,
+                    ...(taskId != null ? { task_id: taskId } : {}),
                 },
-            }),
+            },
         })
-        const data = await res.json()
+            .post('/mcp', { headers: { 'X-Project-Path': projectPath } })
+            .catch((error: unknown) => {
+                const body = failedBody(error)
+                if (!body) throw error
+                return body as McpResponse
+            })
         const text: string = data?.result?.content?.[0]?.text ?? data?.error?.message ?? 'Unknown response'
-        return { success: !data.error, text }
+        return { success: !data?.error, text }
     }
 
     return {
@@ -239,9 +231,9 @@ export function useDefaultAgent(projectIdSource: MaybeRefOrGetter<number | null>
     return useQuery({
         key: () => ['agents', projectId(), 'default'],
         query: async () => {
-            const res = await fetch(`/api/projects/${projectId()}/default-agent`, { headers: { Accept: 'application/json' } })
-            if (!res.ok) throw new Error('Failed to fetch the default agent')
-            const json = (await res.json()) as { data?: AgentResource } | null
+            const json = await useHttp<Record<string, never>, { data?: AgentResource } | null>()
+                .get(`/api/projects/${projectId()}/default-agent`)
+                .catch(failWith('Failed to fetch the default agent'))
             return json?.data ? normalizeAgent(json.data) : null
         },
         enabled: () => projectId() !== null,
@@ -252,12 +244,12 @@ export function useDefaultAgent(projectIdSource: MaybeRefOrGetter<number | null>
 export type AgentDelivery = 'injected' | 'starting'
 
 export async function messageAgent(agentId: number, message: string): Promise<AgentDelivery> {
-    const res = await fetch(`/api/agents/${agentId}/trigger`, {
-        method: 'POST',
-        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message }),
-    })
-    const body = (await res.json().catch(() => null)) as { status?: string; error?: string; detail?: string } | null
-    if (res.ok) return body?.status === 'starting' ? 'starting' : 'injected'
-    throw new Error(body?.error ?? body?.detail ?? `Failed to message the agent (${res.status})`)
+    const body = await useHttp<{ message: string }, { status?: string } | null>({ message })
+        .post(`/api/agents/${agentId}/trigger`, { onError: throwValidationError })
+        .catch((error: unknown) => {
+            const status = failedStatus(error)
+            if (status === null) throw error
+            throw new Error(errorMessage(error, `Failed to message the agent (${status})`))
+        })
+    return body?.status === 'starting' ? 'starting' : 'injected'
 }

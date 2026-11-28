@@ -1,5 +1,7 @@
+import { useHttp } from '@inertiajs/vue3'
 import { useMutation, useQuery, useQueryCache } from '@pinia/colada'
 import { computed, toValue, type MaybeRefOrGetter } from 'vue'
+import { errorMessage, failedStatus, throwValidationError } from '@/utils/http'
 
 // Contract of the git API (tasks #2028 and #2033), served under /api/projects/{id}/git.
 
@@ -116,18 +118,15 @@ export const gitKeys = {
         [...gitKeys.diffs(diff?.target ?? null), diff?.path ?? '', diff?.committed ? `committed:${diff.base ?? ''}` : diff?.staged ? 'staged' : 'unstaged'],
 }
 
-async function request<T>(url: string, init?: { method: 'POST'; body: object } | { method: 'DELETE' }): Promise<T> {
-    // Without Accept: application/json the backend answers validation errors with a 303 redirect instead of a 422 body.
-    const headers: Record<string, string> = { Accept: 'application/json' }
-    const res = await fetch(url, init && 'body' in init
-        ? { method: init.method, headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify(init.body) }
-        : { method: init?.method, headers })
-    if (!res.ok) {
-        const body = await res.json().catch(() => null)
-        const message = [body?.error, body?.detail].find(m => typeof m === 'string')
-        throw new GitRequestError(res.status, message ?? `Request failed (${res.status})`)
+async function request<T>(url: string, init?: { method: 'post'; body: object } | { method: 'delete' }): Promise<T> {
+    const http = useHttp<object, T>(init && 'body' in init ? init.body : {})
+    try {
+        return await http[init?.method ?? 'get'](url, { onError: throwValidationError })
+    } catch (error) {
+        const status = failedStatus(error)
+        if (status === null) throw error
+        throw new GitRequestError(status, errorMessage(error, `Request failed (${status})`))
     }
-    return res.status === 204 ? (undefined as T) : res.json()
 }
 
 export const isOpenPullRequest = (info: GitPullRequestInfo | undefined) => info?.pull_request?.state === 'OPEN'
@@ -164,7 +163,7 @@ export function useRemoveGitWorktree(projectIdSource: MaybeRefOrGetter<number | 
     return useMutation({
         mutation: ({ path, force }: GitWorktreeRemoval) => {
             const search = new URLSearchParams({ worktree: path, force: String(force) })
-            return request<void>(`/api/projects/${projectId()}/git/worktrees?${search}`, { method: 'DELETE' })
+            return request<void>(`/api/projects/${projectId()}/git/worktrees?${search}`, { method: 'delete' })
         },
         onSettled: () => {
             queryCache.invalidateQueries({ key: gitKeys.worktrees(projectId()), exact: true })
@@ -283,33 +282,33 @@ export function useGitActions(targetSource: MaybeRefOrGetter<GitTarget | null>) 
     }
 
     const stage = useMutation({
-        mutation: (paths: GitPaths) => request<GitStatus>(url('stage'), { method: 'POST', body: paths }),
+        mutation: (paths: GitPaths) => request<GitStatus>(url('stage'), { method: 'post', body: paths }),
         onSuccess: setStatus,
         onError: refreshStatus,
     })
 
     const unstage = useMutation({
-        mutation: (paths: GitPaths) => request<GitStatus>(url('unstage'), { method: 'POST', body: paths }),
+        mutation: (paths: GitPaths) => request<GitStatus>(url('unstage'), { method: 'post', body: paths }),
         onSuccess: setStatus,
         onError: refreshStatus,
     })
 
     const commit = useMutation({
         mutation: async (message: string) =>
-            (await request<{ status: GitStatus }>(url('commits'), { method: 'POST', body: { message } })).status,
+            (await request<{ status: GitStatus }>(url('commits'), { method: 'post', body: { message } })).status,
         onSuccess: setCommittedStatus,
         onError: refreshAfterFailure,
     })
 
     const push = useMutation({
-        mutation: async () => (await request<{ status: GitStatus }>(url('push'), { method: 'POST', body: {} })).status,
+        mutation: async () => (await request<{ status: GitStatus }>(url('push'), { method: 'post', body: {} })).status,
         onSuccess: setCommittedStatus,
         onError: refreshAfterFailure,
     })
 
     const createPullRequest = useMutation({
         mutation: async () =>
-            (await request<{ pull_request: GitPullRequest }>(url('pull-request'), { method: 'POST', body: {} })).pull_request,
+            (await request<{ pull_request: GitPullRequest }>(url('pull-request'), { method: 'post', body: {} })).pull_request,
         onSuccess: pullRequest =>
             queryCache.setQueryData<GitPullRequestInfo>(gitKeys.pullRequest(target()), {
                 available: true,

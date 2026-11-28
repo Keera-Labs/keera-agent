@@ -119,7 +119,7 @@ describe('RightPanel', () => {
         useProjectStore().setActiveProject(project)
         await flushPromises()
 
-        expect(fetchMock).toHaveBeenCalledWith('/api/projects/3/git/status', { headers: { Accept: 'application/json' } })
+        expect(fetchMock).toHaveBeenCalledWith('/api/projects/3/git/status', expect.objectContaining({ method: 'GET' }))
         expect(w.get('[data-testid="source-control-badge"]').text()).toBe('5')
         expect(w.get('[role="tab"][data-view="changes"]').attributes('aria-label')).toBe('Changes, 5 changed files')
     })
@@ -182,6 +182,6 @@ describe('RightPanel', () => {
         expect(branchListCalls()).toBe(branchListsBefore + 1)
         expect(fetchMock.mock.calls.filter(([url]) => url.endsWith('/git/branch-changes'))).toHaveLength(2)
         expect(w.get('[data-testid="committed-changes"]').text()).toContain('committed.ts')
-        expect(fetchMock).toHaveBeenCalledWith('/api/projects/3/git/pull-request', { headers: { Accept: 'application/json' } })
+        expect(fetchMock).toHaveBeenCalledWith('/api/projects/3/git/pull-request', expect.objectContaining({ method: 'GET' }))
     })
 })

@@ -1,3 +1,4 @@
+import { useHttp } from '@inertiajs/vue3'
 import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import type { SaveState } from '@/stores/editorSettingsStore'
@@ -8,6 +9,7 @@ import {
     DEFAULT_UI_FONT_SIZE,
     readCachedUiFontSize,
 } from '@/utils/uiFontSize'
+import { failWith, throwValidationError } from '@/utils/http'
 
 export const APPEARANCE_SETTINGS_URL = '/api/settings/appearance'
 
@@ -15,10 +17,12 @@ interface AppearanceSettings {
     ui_font_size: number
 }
 
-async function request(init?: RequestInit): Promise<AppearanceSettings> {
-    const res = await fetch(APPEARANCE_SETTINGS_URL, init)
-    if (!res.ok) throw new Error(`Failed to ${init?.method === 'PATCH' ? 'save' : 'load'} appearance settings`)
-    return (await res.json()).data.attributes
+type SettingsDocument = { data: { attributes: AppearanceSettings } }
+
+function request(changes?: object): Promise<AppearanceSettings> {
+    const http = useHttp<object, SettingsDocument>(changes ?? {})
+    const sent = changes ? http.patch(APPEARANCE_SETTINGS_URL, { onError: throwValidationError }) : http.get(APPEARANCE_SETTINGS_URL)
+    return sent.then(document => document.data.attributes, failWith(`Failed to ${changes ? 'save' : 'load'} appearance settings`))
 }
 
 /**
@@ -53,11 +57,7 @@ export const useAppearanceSettingsStore = defineStore('appearanceSettings', () =
         saveState.value = 'saving'
         error.value = ''
         try {
-            accept(await request({
-                method: 'PATCH',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ ui_font_size: clampUiFontSize(draft.value) }),
-            }))
+            accept(await request({ ui_font_size: clampUiFontSize(draft.value) }))
             saveState.value = 'saved'
         } catch (e) {
             error.value = e instanceof Error ? e.message : String(e)

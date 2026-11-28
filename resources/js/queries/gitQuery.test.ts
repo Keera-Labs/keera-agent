@@ -77,7 +77,7 @@ describe('useGitStatus', () => {
         const api = mountGit()
         await flushPromises()
 
-        expect(fetchMock).toHaveBeenCalledWith('/api/projects/1/git/status', { headers: { Accept: 'application/json' } })
+        expect(fetchMock).toHaveBeenCalledWith('/api/projects/1/git/status', expect.objectContaining({ method: 'GET' }))
         expect(api.status.status.value).toEqual(status)
         expect(api.status.changedCount.value).toBe(1)
     })
@@ -190,7 +190,7 @@ describe('useGitActions', () => {
         await expect(api.actions.createPullRequest.mutateAsync()).rejects.toThrow('gh is not authenticated')
         await flushPromises()
 
-        expect(calls('/git/pull-request').filter(([, init]) => !init?.method)).toHaveLength(2)
+        expect(calls('/git/pull-request').filter(([, init]) => init?.method === 'GET')).toHaveLength(2)
     })
 })
 
@@ -245,7 +245,7 @@ describe('worktrees', () => {
 
         expect(fetchMock).toHaveBeenCalledWith(
             `/api/projects/1/git/diff?path=app%2Fdiff.ts&staged=false&worktree=${encodeURIComponent(AGENT_TREE)}`,
-            { headers: { Accept: 'application/json' } },
+            expect.objectContaining({ method: 'GET' }),
         )
         expect(api.diff.data.value).toEqual(diffBody)
 
@@ -281,7 +281,7 @@ describe('comparison base', () => {
         await flushPromises()
         expect(fetchMock).toHaveBeenCalledWith(
             '/api/projects/1/git/diff?path=a.ts&staged=false&committed=true&base=origin%2Fmain',
-            { headers: { Accept: 'application/json' } },
+            expect.objectContaining({ method: 'GET' }),
         )
     })
 
