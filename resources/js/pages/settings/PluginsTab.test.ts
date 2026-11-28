@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import PluginsTab from './PluginsTab.vue'
+import { mockHttp } from '@/utils/mockHttp'
 
 const plugin = (overrides = {}) => ({
     slug: 'hello', name: 'Hello', description: 'Says hi', version: '1.0', path: null, active: false, ...overrides,
@@ -12,7 +13,7 @@ function stubFetch(handler: (url: string, init?: RequestInit) => { ok: boolean; 
         const { ok, body } = handler(url, init)
         return Promise.resolve({ ok, json: () => Promise.resolve(body) })
     })
-    vi.stubGlobal('fetch', fetchMock)
+    mockHttp(fetchMock)
     return fetchMock
 }
 

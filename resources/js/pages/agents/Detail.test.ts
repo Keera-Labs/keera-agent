@@ -9,7 +9,8 @@ import { agentResource, fakeSession, installPinia, project, stubFetch } from './
 
 const page = reactive({ component: 'agents/Detail', props: { agent_id: 11 as number | undefined } })
 
-vi.mock('@inertiajs/vue3', () => ({
+vi.mock('@inertiajs/vue3', async importOriginal => ({
+    ...await importOriginal<typeof import('@inertiajs/vue3')>(),
     usePage: () => page,
     router: { visit: vi.fn() },
 }))

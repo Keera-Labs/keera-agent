@@ -5,8 +5,9 @@ import { PiniaColada } from '@pinia/colada'
 import { createPinia } from 'pinia'
 import type { Workspace } from '@/types/type'
 import WorkspaceSettingsModal from './WorkspaceSettingsModal.vue'
+import { mockHttp } from '@/utils/mockHttp'
 
-vi.mock('@inertiajs/vue3', () => ({ usePage: () => ({ props: {} }) }))
+vi.mock('@inertiajs/vue3', async importOriginal => ({ ...await importOriginal<typeof import('@inertiajs/vue3')>(), usePage: () => ({ props: {} }) }))
 
 const workspace: Workspace = { id: 3, name: 'Office', description: null, claude_config_dir: '~/.claude-work' }
 
@@ -17,7 +18,7 @@ let wrapper: VueWrapper | undefined
 beforeEach(() => {
     patches = []
     patchResponse = { status: 200, body: {} }
-    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+    mockHttp(vi.fn((url: string, init?: RequestInit) => {
         if (init?.method === 'PATCH') {
             patches.push({ url, ...JSON.parse(String(init.body)) })
             const { status, body } = patchResponse

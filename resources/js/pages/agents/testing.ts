@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { vi } from 'vitest'
 import type { Session } from '@/composables/useTerminalSessions'
 import type { Project } from '@/types/type'
+import { mockHttp } from '@/utils/mockHttp'
 
 export const project = { id: 1, name: 'Keera', slug: 'keera', workspace_id: 7, system_prompt: 'Build agents' } as Project
 
@@ -16,15 +17,14 @@ export function agentResource(id: number, name: string, agentType = 'software_en
 
 type Routes = Record<string, unknown | (() => unknown)>
 
-/** Stub fetch with JSON bodies keyed by URL path; unknown paths answer an empty list. */
+/** Stub requests with JSON bodies keyed by URL path; unknown paths answer an empty list. */
 export function stubFetch(routes: Routes) {
-    const fetchMock = vi.fn((url: string, init?: RequestInit) => {
+    const fetchMock = mockHttp((url: string, init?: { method?: string }) => {
         const path = url.split('?')[0]
         const route = routes[`${init?.method ?? 'GET'} ${path}`] ?? routes[path]
         const body = typeof route === 'function' ? (route as () => unknown)() : route ?? []
         return Promise.resolve({ ok: true, json: () => Promise.resolve(body) })
     })
-    vi.stubGlobal('fetch', fetchMock)
     vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { cb(0); return 0 })
     return fetchMock
 }

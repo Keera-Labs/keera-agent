@@ -5,10 +5,11 @@ import { reactive } from 'vue'
 import { router } from '@inertiajs/vue3'
 import { installPinia } from '@/pages/agents/testing'
 import Inbox from './Inbox.vue'
+import { mockHttp } from '@/utils/mockHttp'
 
 const page = reactive<{ props: Record<string, unknown> }>({ props: {} })
 
-vi.mock('@inertiajs/vue3', () => ({ usePage: () => page, router: { visit: vi.fn() } }))
+vi.mock('@inertiajs/vue3', async importOriginal => ({ ...await importOriginal<typeof import('@inertiajs/vue3')>(), usePage: () => page, router: { visit: vi.fn() } }))
 
 function resource(id: number, attributes: Record<string, unknown> = {}) {
     return {
@@ -49,7 +50,7 @@ beforeEach(() => {
     ]
     answered = [resource(3, { status: 'answered', answer: 'Yes', answered_at: '2026-10-22 10:10:00' })]
     posts = []
-    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+    mockHttp(vi.fn((url: string, init?: RequestInit) => {
         if (init?.method === 'POST') {
             posts.push({ url, body: JSON.parse(String(init.body)) })
             return Promise.resolve({ ok: true, json: () => Promise.resolve({ data: resource(1) }) })

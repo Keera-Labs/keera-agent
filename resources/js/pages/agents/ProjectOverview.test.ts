@@ -8,7 +8,8 @@ import { useProjectStore } from '@/stores/projectStore'
 import ProjectOverview from './ProjectOverview.vue'
 import { agentResource, fakeSession, installPinia, project, stubFetch } from './testing'
 
-vi.mock('@inertiajs/vue3', () => ({
+vi.mock('@inertiajs/vue3', async importOriginal => ({
+    ...await importOriginal<typeof import('@inertiajs/vue3')>(),
     usePage: () => reactive({ component: 'Home', props: {} }),
     router: { visit: vi.fn() },
 }))

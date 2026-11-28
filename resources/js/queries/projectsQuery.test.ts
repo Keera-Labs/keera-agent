@@ -6,7 +6,8 @@ import { installPinia, project, stubFetch } from '@/pages/agents/testing'
 import { useEditorStore } from '@/stores/editorStore'
 import useProjects from './projectsQuery'
 
-vi.mock('@inertiajs/vue3', () => ({
+vi.mock('@inertiajs/vue3', async importOriginal => ({
+    ...await importOriginal<typeof import('@inertiajs/vue3')>(),
     usePage: () => reactive({ component: 'Home', props: { project: 'keera' } }),
     router: { visit: vi.fn(), on: vi.fn(() => () => {}) },
 }))

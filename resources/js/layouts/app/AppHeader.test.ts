@@ -13,7 +13,8 @@ import StatusBar from './StatusBar.vue'
 
 const page = reactive<{ component: string; props: Record<string, unknown> }>({ component: 'agents/Detail', props: {} })
 
-vi.mock('@inertiajs/vue3', () => ({
+vi.mock('@inertiajs/vue3', async importOriginal => ({
+    ...await importOriginal<typeof import('@inertiajs/vue3')>(),
     usePage: () => page,
     router: { visit: vi.fn(), on: vi.fn(() => () => {}) },
 }))

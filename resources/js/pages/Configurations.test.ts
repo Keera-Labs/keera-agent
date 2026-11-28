@@ -6,6 +6,7 @@ import { createPinia } from 'pinia'
 import CommandsPanel from '@/components/commands/CommandsPanel.vue'
 import { useCommandRunStore } from '@/stores/commandRunStore'
 import Configurations from './Configurations.vue'
+import { mockHttp } from '@/utils/mockHttp'
 
 vi.mock('@/composables/useTerminalSessions', () => ({}))
 vi.mock('@xterm/addon-fit', () => ({ FitAddon: class {} }))
@@ -18,7 +19,7 @@ const worktree = (path: string, extra: Record<string, unknown> = {}) => ({
 const respond = (body: unknown) => Promise.resolve({ ok: true, status: 200, json: async () => body } as Response)
 
 beforeEach(() => {
-    vi.stubGlobal('fetch', vi.fn((url: string) => {
+    mockHttp(vi.fn((url: string) => {
         if (url === '/api/projects/7/git/worktrees') {
             return respond({
                 worktrees: [

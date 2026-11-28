@@ -12,7 +12,8 @@ const PM = 10
 
 const page = reactive({ component: 'agents/Detail', props: { project: project.slug, agent_id: PM as number | undefined } })
 
-vi.mock('@inertiajs/vue3', () => ({
+vi.mock('@inertiajs/vue3', async importOriginal => ({
+    ...await importOriginal<typeof import('@inertiajs/vue3')>(),
     usePage: () => page,
     router: { visit: vi.fn(), on: vi.fn(() => () => {}) },
 }))
