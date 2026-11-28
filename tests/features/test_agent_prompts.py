@@ -1,7 +1,11 @@
 import re
 
+from app.domain.tasks.services.task_policy import (
+    ALLOWED_TRANSITIONS,
+    ASSIGNEE_TARGETS,
+    REVIEWER_TARGETS,
+)
 from app.mcp.tools import KEERA_TOOLS
-from app.services.task_policy import ALLOWED_TRANSITIONS, ASSIGNEE_TARGETS, REVIEWER_TARGETS
 from app.utils.system_prompts import default_system_prompt
 from tests.test_case import TestCase
 

@@ -5,11 +5,11 @@ from fastapi_startkit.masoniteorm import DB
 
 from app.actions.agent_message_send_action import AgentMessageSendAction
 from app.actions.agent_status_action import live_agent, utc_now
-from app.actions.task_transition_action import record_task_event, write_task
-from app.constant.task_status import canonical_status
+from app.domain.tasks.constants.task_status import canonical_status
+from app.domain.tasks.models import Task
+from app.domain.tasks.services.task_policy import PRE_REVIEW_STATUSES, REQUEUE_STATUS, task_actor
+from app.domain.tasks.services.task_writes import record_task_event, write_task
 from app.models.Agent import Agent
-from app.models.Task import Task
-from app.services.task_policy import PRE_REVIEW_STATUSES, REQUEUE_STATUS, task_actor
 from app.services.worktree_cleanup import PROTECTED_BRANCHES
 
 AGENT_DEFAULT_BRANCH = re.compile(r"worktree-agent-\d+")

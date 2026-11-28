@@ -3,9 +3,10 @@ import re
 from fastapi import Request
 from fastapi_startkit.inertia.inertia import Inertia
 
-from app.constant.task_status import display_status
+from app.domain.tasks.constants.task_status import display_status
+from app.domain.tasks.models import REVIEW_FIELDS, Task
+from app.domain.tasks.repositories.task_repository import TaskRepository
 from app.models.Project import Project
-from app.models.Task import REVIEW_FIELDS, Task
 
 
 def _slugify(name: str) -> str:
@@ -46,12 +47,12 @@ def _serialize(t: Task) -> dict:
     }
 
 
-async def tasks_page(request: Request, project: str):
+async def index(request: Request, project: str):
     projects = await Project.all()
     proj = next((p for p in projects if _slugify(p.name) == project), None)
     tasks = []
     if proj:
-        raw = await Task.where("project_id", proj.id).where_null("deleted_at").get()
+        raw = await TaskRepository().live_for_project(proj.id)
         tasks = [_serialize(t) for t in raw]
     return Inertia.render(
         "Tasks",

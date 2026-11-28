@@ -1,12 +1,14 @@
 import logging
 from dataclasses import dataclass
 
-from app.constant.task_status import TERMINAL_STATUSES, canonical_status
-from app.exceptions.task_rule_rejected_error import TaskRuleRejectedError
+from app.domain.tasks.constants.task_status import TERMINAL_STATUSES, canonical_status
+from app.domain.tasks.data.task_actor import TaskActor
+from app.domain.tasks.exceptions import TaskRuleRejected
+from app.domain.tasks.models import Task
+from app.domain.tasks.repositories.task_dependency_repository import TaskDependencyRepository
+from app.domain.tasks.repositories.task_repository import TaskRepository
 from app.models.Agent import Agent
 from app.models.Project import Project
-from app.models.Task import Task
-from app.models.TaskDependency import TaskDependency
 from app.services.relay_identity import current_caller, every_live_agent_carries_token
 
 logger = logging.getLogger("keera.tasks")
@@ -41,22 +43,6 @@ ENFORCE = "enforce"
 WARN = "warn"
 
 
-@dataclass(frozen=True)
-class TaskActor:
-    agent: Agent | None = None
-    authenticated: bool = False
-
-    @property
-    def agent_id(self) -> int | None:
-        return self.agent.id if self.agent else None
-
-    def is_type(self, agent_type: str) -> bool:
-        return self.agent is not None and self.agent.agent_type == agent_type
-
-    def is_assignee(self, task: Task) -> bool:
-        return self.agent is not None and self.agent.task_id == task.id
-
-
 async def task_actor(claimed_agent_id: int | None = None) -> TaskActor:
     caller = current_caller()
     if caller.agent is not None:
@@ -88,13 +74,13 @@ class TaskRules:
 
     def require_identity(self, actor: TaskActor) -> None:
         if self.ownership_enforced and not actor.authenticated:
-            raise TaskRuleRejectedError("caller unidentified: task writes need an agent token")
+            raise TaskRuleRejected("caller unidentified: task writes need an agent token")
 
     def settle(self, task_id: int | None, transition: list[str], ownership: list[str]) -> list[str]:
         if self.transitions_enforced and transition:
-            raise TaskRuleRejectedError(transition[0])
+            raise TaskRuleRejected(transition[0])
         if self.ownership_enforced and ownership:
-            raise TaskRuleRejectedError(ownership[0])
+            raise TaskRuleRejected(ownership[0])
         warnings = [*transition, *ownership]
         for warning in warnings:
             logger.warning("task #%s rule violation (advisory): %s", task_id, warning)
@@ -135,10 +121,10 @@ def pm_only_violations(action: str, actor: TaskActor) -> list[str]:
 async def blockers_by_task(task_ids: list[int]) -> dict[int, list[int]]:
     if not task_ids:
         return {}
-    dependencies = await TaskDependency.where_in("task_id", task_ids).get()
+    dependencies = await TaskDependencyRepository().for_tasks(task_ids)
     upstream_ids = list({dependency.depends_on_task_id for dependency in dependencies})
     upstreams = (
-        {task.id: task for task in await Task.where_in("id", upstream_ids).get()}
+        {task.id: task for task in await TaskRepository().with_ids(upstream_ids)}
         if upstream_ids
         else {}
     )

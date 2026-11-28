@@ -27,8 +27,8 @@ class AppProvider(Provider):
         from routes.api import router as api_router
         from routes.web import router as web_router
 
-        self.app.fastapi.include_router(web_router.router)
         self.app.fastapi.include_router(api_router.router)
+        self.app.fastapi.include_router(web_router.router)
 
         register_exception_handlers(self.app)
 

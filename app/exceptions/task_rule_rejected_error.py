@@ -1,2 +1,0 @@
-class TaskRuleRejectedError(Exception):
-    pass

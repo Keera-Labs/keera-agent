@@ -6,8 +6,8 @@ from fastapi_startkit.application import app
 from fastapi_startkit.masoniteorm.testing import DatabaseTransaction
 
 from app.controllers.claude_hook_controller import _handle_claude_stopped
+from app.domain.tasks.models import Task
 from app.models.Agent import Agent
-from app.models.Task import Task
 from databases.factories.agent_factory import AgentFactory
 from databases.factories.project_factory import ProjectFactory
 from databases.factories.task_factory import TaskFactory

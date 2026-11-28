@@ -1,5 +1,6 @@
 from fastapi_startkit.fastapi import Router
 
+from app.application.web.tasks.controllers import tasks_page_controller
 from app.controllers import (
     agent_checkin_controller,
     agent_controller,
@@ -49,8 +50,6 @@ from app.controllers import (
     remote_control_setting_controller,
     settings_controller,
     shell_controller,
-    task_controller,
-    tasks_page_controller,
     terminal_controller,
 )
 from app.mcp.server import KeeraServer
@@ -60,11 +59,6 @@ router = Router()
 mcp_server = KeeraServer()
 router.router.include_router(mcp_server.router(prefix="/mcp"))
 
-
-router.get("/api/projects/{project_id}/tasks", task_controller.index)
-router.post("/api/projects/{project_id}/tasks", task_controller.store)
-router.patch("/api/tasks/{task_id}", task_controller.update)
-router.delete("/api/tasks/{task_id}", task_controller.destroy)
 
 router.get("/api/projects/{project_id}/usage", project_usage_controller.show)
 router.post("/api/agent-usage-reports", agent_usage_report_controller.store)
@@ -198,7 +192,7 @@ router.post("/api/broadcasting/ping", broadcasting_controller.ping)
 # Wildcard page routes — must come last
 router.get("/", dashboard_controller.page)
 router.get("/{project}/configurations", configurations_page_controller.index)
-router.get("/{project}/tasks", tasks_page_controller.tasks_page)
+router.get("/{project}/tasks", tasks_page_controller.index)
 router.get("/{project}/agents/{agent_id}", home_controller.agent_page)
 router.get("/{project}", home_controller.project_home)
 

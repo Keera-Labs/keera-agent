@@ -10,23 +10,25 @@ import datetime
 from fastapi_startkit.masoniteorm.testing import DatabaseTransaction
 from pydantic import ValidationError
 
-from app.mcp.tools import (
-    KEERA_TOOLS,
+from app.application.mcp.tools.task_tools import (
     CreateTaskTool,
-    DeleteAgentTool,
     DeleteTaskTool,
     GetTaskTool,
-    ListAgentsTool,
     ListTasksTool,
-    SendMessageTool,
-    SpawnAgentTool,
     UpdateTaskInput,
     UpdateTaskStatusInput,
     UpdateTaskStatusTool,
     UpdateTaskTool,
 )
+from app.domain.tasks.models import Task
+from app.mcp.tools import (
+    KEERA_TOOLS,
+    DeleteAgentTool,
+    ListAgentsTool,
+    SendMessageTool,
+    SpawnAgentTool,
+)
 from app.models.Agent import Agent
-from app.models.Task import Task
 from databases.factories.agent_factory import AgentFactory
 from databases.factories.project_factory import ProjectFactory
 from databases.factories.task_factory import TaskFactory
@@ -181,7 +183,7 @@ class TestListTasksTool(TestCase, DatabaseTransaction):
             completed_at=(cutoff - datetime.timedelta(microseconds=1)).isoformat(),
         )
 
-        with freeze_now("app.mcp.tools", now):
+        with freeze_now("app.domain.tasks.filters.task_filters", now):
             response = await self.tool.handle(
                 {"project_path": self.project.path, "status": "completed"}
             )
@@ -224,7 +226,7 @@ class TestListTasksTool(TestCase, DatabaseTransaction):
             completed_at=None,
         )
 
-        with freeze_now("app.mcp.tools", now):
+        with freeze_now("app.domain.tasks.filters.task_filters", now):
             response = await self.tool.handle({"project_path": self.project.path})
 
         text = _text(response)

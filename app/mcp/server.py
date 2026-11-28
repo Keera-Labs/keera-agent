@@ -2,7 +2,6 @@
 
 import json
 import logging
-import os
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
@@ -10,7 +9,9 @@ from fastapi.responses import Response as StarletteResponse
 from fastapi_startkit.mcp import JsonRpcRequest, Resource, Server
 from fastapi_startkit.mcp.protocol import Protocol
 
-from app.constant.task_status import ACTIVE_STATUSES, canonical_status
+from app.domain.projects.repositories.project_repository import ProjectRepository
+from app.domain.tasks.constants.task_status import canonical_status
+from app.domain.tasks.repositories.task_repository import TaskRepository
 from app.mcp.browser_tools import BROWSER_TOOLS
 from app.mcp.tools import KEERA_TOOLS
 from app.services.relay_identity import (
@@ -30,29 +31,13 @@ class ActiveTasksResource(Resource):
     mime_type = "text/plain"
 
     async def read(self, **kwargs) -> str:
-        from app.models.Project import Project
-        from app.models.Task import Task
-
         project_path = kwargs.get("project_path")
-        project = None
-        if project_path:
-            expanded = os.path.expanduser(project_path).rstrip("/")
-            projects = await Project.all()
-            for p in projects:
-                if os.path.expanduser(p.path).rstrip("/") == expanded:
-                    project = p
-                    break
+        project = await ProjectRepository().find_by_path(project_path) if project_path else None
 
         if not project:
             return "No project found. Set the X-Project-Path header to your project directory."
 
-        tasks = await (
-            Task.where("project_id", project.id)
-            .where_in("status", list(ACTIVE_STATUSES))
-            .where_null("deleted_at")
-            .order_by("id", "asc")
-            .get()
-        )
+        tasks = await TaskRepository().active_for_project(project.id)
 
         if not tasks:
             return f"No pending, in-progress or in-review tasks for project '{project.name}'."
