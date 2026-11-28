@@ -3,8 +3,9 @@ import datetime
 from fastapi.responses import Response
 from fastapi_startkit.jsonapi import ResourceCollection
 
-from app.actions.task_transition_action import record_task_event, soft_delete_task, write_task
 from app.constant.task_status import TERMINAL_STATUSES
+from app.domain.tasks.actions.task_delete_action import TaskDeleteAction
+from app.domain.tasks.services.task_writes import record_task_event, write_task
 from app.models.Task import Task
 from app.requests.task_request import TaskStoreRequest, TaskUpdateRequest
 from app.resources.task_resource import TaskResource
@@ -58,9 +59,5 @@ async def update(request: TaskUpdateRequest, task_id: int):
 
 
 async def destroy(task_id: int):
-    task = await Task.find_or_fail(task_id)
-
-    await soft_delete_task(task, None)
-    # 204 must carry no body — a JSON body here triggers a server-side
-    # "Response content longer than Content-Length" RuntimeError on every delete.
+    await TaskDeleteAction.prepare(task_id).handle()
     return Response(status_code=204)
