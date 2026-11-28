@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useHttp } from '@inertiajs/vue3'
 import { onMounted, ref } from 'vue'
 import { toggleClass } from '@/components/ui/styles'
 
@@ -19,8 +20,8 @@ const error = ref('')
 const pending = ref<Record<string, boolean>>({})
 
 onMounted(() => {
-    fetch('/api/plugins')
-        .then(r => r.json())
+    useHttp<Record<string, never>, { data?: Plugin[] }>()
+        .get('/api/plugins')
         .then(d => { plugins.value = d.data ?? [] })
         .catch(() => { error.value = 'Failed to load plugins' })
         .finally(() => { loading.value = false })
@@ -38,10 +39,9 @@ async function toggle(plugin: Plugin) {
     // Optimistic flip; the server response is authoritative and failures roll back.
     patchPlugin(plugin.slug, { active: next })
     try {
-        const res = await fetch(`/api/plugins/${plugin.slug}/${next ? 'activate' : 'deactivate'}`, { method: 'POST' })
-        if (!res.ok) throw new Error()
-        const d = await res.json()
-        patchPlugin(plugin.slug, d.data as Plugin)
+        const d = await useHttp<Record<string, never>, { data: Plugin }>()
+            .post(`/api/plugins/${plugin.slug}/${next ? 'activate' : 'deactivate'}`, { onError: () => { throw new Error() } })
+        patchPlugin(plugin.slug, d.data)
     } catch {
         patchPlugin(plugin.slug, { active: plugin.active })
         error.value = `Could not ${next ? 'activate' : 'deactivate'} ${plugin.name}. Please try again.`

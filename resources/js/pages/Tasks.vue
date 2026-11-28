@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { router, usePage } from '@inertiajs/vue3'
+import { router, useHttp, usePage } from '@inertiajs/vue3'
 import { useQueryCache } from '@pinia/colada'
 import { computed, onBeforeUnmount, ref } from 'vue'
 import AppLayout from '@/layouts/AppLayout.vue'
@@ -13,6 +13,7 @@ import useProjects from '@/queries/projectsQuery'
 import useWorkspaces from '@/queries/workspacesQuery'
 import { useAppLayoutStore } from '@/stores/appLayoutStore'
 import type { Task } from '@/types/type'
+import { ignoreFailedResponse } from '@/utils/http'
 
 defineOptions({ layout: [AppLayout, ProjectLayout] })
 
@@ -43,26 +44,22 @@ function showNotice(message: string) {
 
 onBeforeUnmount(() => clearTimeout(noticeTimer))
 
-async function send(url: string, method: 'POST' | 'PATCH' | 'DELETE', body?: object) {
-    await fetch(url, {
-        method,
-        headers: body ? { 'Content-Type': 'application/json' } : undefined,
-        body: body ? JSON.stringify(body) : undefined,
-    })
+async function send(url: string, method: 'post' | 'patch' | 'delete', body: object = {}) {
+    await useHttp(body)[method](url, { onError: () => {} }).catch(ignoreFailedResponse)
     queryCache.invalidateQueries({ key: [TASKS_QUERY_KEY] })
     router.reload({ only: ['tasks'] })
 }
 
 function createTask({ projectId, ...task }: NewTask) {
-    return send(`/api/projects/${projectId}/tasks`, 'POST', task)
+    return send(`/api/projects/${projectId}/tasks`, 'post', task)
 }
 
 function updateStatus(task: Task, status: Task['status']) {
-    return send(`/api/tasks/${task.id}`, 'PATCH', { status })
+    return send(`/api/tasks/${task.id}`, 'patch', { status })
 }
 
 function deleteTask(task: Task) {
-    return send(`/api/tasks/${task.id}`, 'DELETE')
+    return send(`/api/tasks/${task.id}`, 'delete')
 }
 
 async function pauseAll() {
@@ -72,12 +69,14 @@ async function pauseAll() {
     const label = count === 1 ? '1 running agent' : `${count} running agents`
     if (!window.confirm(`Pause ${label}? Their terminals stop; starting an agent again resumes its conversation.`)) return
 
-    const res = await fetch(`/api/projects/${projectId}/agents/pause`, { method: 'POST' }).catch(() => null)
-    if (!res?.ok) {
+    const result = await useHttp<Record<string, never>, { paused: number[] }>()
+        .post(`/api/projects/${projectId}/agents/pause`, { onError: () => {} })
+        .catch(() => null)
+    if (!result) {
         showNotice('Failed to pause agents')
         return
     }
-    const { paused } = (await res.json()) as { paused: number[] }
+    const { paused } = result
 
     // The backend killed these PTYs; drop the dead client sessions so reopening an agent relaunches it.
     const pausedIds = new Set(paused)

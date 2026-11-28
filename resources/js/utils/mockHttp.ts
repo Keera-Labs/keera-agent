@@ -31,6 +31,10 @@ async function readBody(reply: NonNullable<MockReply>): Promise<string> {
     }
 }
 
+function failedRequest(url: string, response: { status: number; data: string; headers: Record<string, string> }): Error {
+    return Object.assign(new Error(`Request failed with status ${response.status}`), { name: 'HttpResponseError', response, url })
+}
+
 const replyStatus = (reply: MockReply) => reply?.status ?? (reply?.ok === false ? 500 : 200)
 
 export function mockHttp<T extends MockHandler | AnyMock>(handler: T): T extends AnyMock ? T : Mock<Extract<T, MockHandler>> {
@@ -43,7 +47,9 @@ export function mockHttp<T extends MockHandler | AnyMock>(handler: T): T extends
                 headers: config.headers ?? {},
                 body: config.data,
             })) as MockReply
-            return { status: replyStatus(reply), data: reply ? await readBody(reply) : '', headers: {} }
+            const status = replyStatus(reply)
+            if (status >= 400 && status !== 422) throw failedRequest(config.url, { status, data: reply?.text ? String(await reply.text()) : await readBody(reply ?? {}), headers: {} })
+            return { status, data: reply ? await readBody(reply) : '', headers: {} }
         },
     }))
     return mock as never

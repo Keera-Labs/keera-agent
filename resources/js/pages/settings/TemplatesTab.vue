@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { usePage } from '@inertiajs/vue3'
-import { computed, reactive, ref } from 'vue'
+import { useHttp, usePage } from '@inertiajs/vue3'
+import { computed, ref } from 'vue'
 import Modal from '@/components/ui/Modal.vue'
 import { cancelBtnClass, flagRowClass, inputClass, labelClass, submitBtnClass, toggleClass } from '@/components/ui/styles'
 import { useAgentTemplates } from '@/queries/agentTemplatesQuery'
@@ -9,6 +9,7 @@ import type { AgentFlags, AgentTemplate } from '@/types/agent'
 import { AGENT_TYPE_COLORS, DEFAULT_MODEL, DEFAULT_PROVIDER } from '@/types/agent'
 import type { GlobalSettings } from '@/types/provider'
 import { FALLBACK_PROVIDERS, modelsForProvider } from '@/types/provider'
+import { errorMessage, failedStatus, ignoreFailedResponse, throwValidationError } from '@/utils/http'
 
 // Narrower than the shared AGENT_TYPE_LABELS: these are the types a template can be created as.
 const TEMPLATE_TYPE_LABELS: Record<string, string> = {
@@ -22,6 +23,17 @@ const BOOLEAN_FLAGS = [
     { key: 'verbose', label: 'Verbose', hint: '--verbose — detailed output' },
 ] as const
 
+type TemplateForm = {
+    name: string
+    description: string
+    agent_type: string
+    provider: string
+    model: string | null
+    system_prompt: string
+    flags: AgentFlags
+    plan_mode: boolean
+}
+
 const page = usePage<{ global_settings?: GlobalSettings }>()
 const providers = computed(() => page.props.global_settings?.providers ?? FALLBACK_PROVIDERS)
 
@@ -29,14 +41,14 @@ const { agentTemplates: templates, setAgentTemplates, isLoading: loading, refetc
 
 const selected = ref<AgentTemplate | null>(null)
 const isNew = ref(false)
-const form = reactive({
+const form = useHttp<TemplateForm, AgentTemplate>({
     name: '',
     description: '',
     agent_type: 'software_engineer',
     provider: DEFAULT_PROVIDER,
     model: DEFAULT_MODEL,
     system_prompt: '',
-    flags: {} as AgentFlags,
+    flags: {},
     plan_mode: false,
 })
 const formError = ref('')
@@ -89,7 +101,7 @@ function onMaxTurnsInput(event: Event) {
 async function syncFromDefaults() {
     syncing.value = true
     try {
-        await fetch('/api/agent-templates/sync-defaults', { method: 'POST' })
+        await useHttp().post('/api/agent-templates/sync-defaults').catch(ignoreFailedResponse)
         await refetch()
         selected.value = null
         isNew.value = false
@@ -104,22 +116,15 @@ async function saveTemplate() {
     formError.value = ''
     try {
         const url = isNew.value ? '/api/agent-templates' : `/api/agent-templates/${selected.value!.id}`
-        const res = await fetch(url, {
-            method: isNew.value ? 'POST' : 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(form),
-        })
-        if (!res.ok) {
-            const d = await res.json()
-            formError.value = d.error ?? 'Save failed'
-            return
-        }
-        const tpl: AgentTemplate = await res.json()
+        const tpl = await form[isNew.value ? 'post' : 'patch'](url, { onError: throwValidationError })
         setAgentTemplates(isNew.value
             ? [...templates.value, tpl]
             : templates.value.map(t => (t.id === tpl.id ? tpl : t)))
         isNew.value = false
         selected.value = tpl
+    } catch (e) {
+        if (failedStatus(e) === null) throw e
+        formError.value = errorMessage(e, 'Save failed')
     } finally {
         saving.value = false
     }
@@ -128,8 +133,8 @@ async function saveTemplate() {
 async function deleteTemplate() {
     const tpl = selected.value
     if (!tpl || tpl.is_builtin) return
-    const res = await fetch(`/api/agent-templates/${tpl.id}`, { method: 'DELETE' })
-    if (!res.ok) return
+    const deleted = await useHttp().delete(`/api/agent-templates/${tpl.id}`).then(() => true, ignoreFailedResponse)
+    if (!deleted) return
     setAgentTemplates(templates.value.filter(t => t.id !== tpl.id))
     selected.value = null
     isNew.value = false

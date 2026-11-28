@@ -50,7 +50,7 @@ describe('PluginsTab', () => {
         await w.get('button[title="Activate"]').trigger('click')
         await flushPromises()
 
-        expect(fetchMock).toHaveBeenCalledWith('/api/plugins/hello/activate', { method: 'POST' })
+        expect(fetchMock).toHaveBeenCalledWith('/api/plugins/hello/activate', expect.objectContaining({ method: 'POST' }))
         expect(w.text()).toContain('Active')
         expect(w.get('button[aria-pressed]').attributes('aria-pressed')).toBe('true')
     })

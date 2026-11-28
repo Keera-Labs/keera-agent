@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import { useHttp } from '@inertiajs/vue3'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import Pusher from 'pusher-js'
+import { failedResponse, failedStatus, throwValidationError, ValidationError } from '@/utils/http'
 
 interface BroadcastMessage {
     id: number
@@ -78,15 +80,12 @@ async function handlePing() {
     sending.value = true
     error.value = null
     try {
-        const res = await fetch('/api/broadcasting/ping', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ message }),
-        })
-        if (!res.ok) error.value = `Server error ${res.status}: ${await res.text()}`
-        else input.value = ''
+        await useHttp({ message }).post('/api/broadcasting/ping', { onError: throwValidationError })
+        input.value = ''
     } catch (e) {
-        error.value = `Fetch failed: ${e}`
+        const status = failedStatus(e)
+        if (status === null) error.value = `Fetch failed: ${e}`
+        else error.value = `Server error ${status}: ${e instanceof ValidationError ? JSON.stringify({ errors: e.errors }) : failedResponse(e)?.data}`
     } finally {
         sending.value = false
     }

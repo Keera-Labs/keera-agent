@@ -128,7 +128,7 @@ describe('Tasks page', () => {
             await flushPromises()
 
             expect(confirm).toHaveBeenCalledWith(expect.stringContaining('Pause 2 running agents?'))
-            expect(fetchMock).toHaveBeenCalledWith('/api/projects/4/agents/pause', { method: 'POST' })
+            expect(fetchMock).toHaveBeenCalledWith('/api/projects/4/agents/pause', expect.objectContaining({ method: 'POST' }))
             expect(disposeAgentSession).toHaveBeenCalledWith(1)
             expect(disposePmSession).toHaveBeenCalledWith(4)
             expect(view.props('notice')).toBe('Paused 2 agents')

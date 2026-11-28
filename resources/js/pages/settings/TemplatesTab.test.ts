@@ -109,7 +109,7 @@ describe('TemplatesTab', () => {
         document.querySelector<HTMLElement>('[data-testid="confirm-delete-template"]')!.click()
         await flushPromises()
 
-        expect(fetchMock).toHaveBeenCalledWith('/api/agent-templates/1', { method: 'DELETE' })
+        expect(fetchMock).toHaveBeenCalledWith('/api/agent-templates/1', expect.objectContaining({ method: 'DELETE' }))
         expect(w.find('[data-template="1"]').exists()).toBe(false)
         expect(document.querySelector('[role="dialog"]')).toBeNull()
         w.unmount()
