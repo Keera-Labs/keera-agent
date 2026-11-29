@@ -7,6 +7,7 @@ from fastapi.responses import JSONResponse
 
 from app.ai import providers
 from app.constant.complexity import TaskComplexity
+from app.exceptions.validation_errors import field_error
 from app.models.GlobalSettings import GlobalSettings
 from app.requests.global_settings_request import GlobalSettingsUpdateRequest
 
@@ -206,9 +207,9 @@ async def update_global_settings(body: GlobalSettingsUpdateRequest):
     if "max_agents_per_project" in body:
         val = body["max_agents_per_project"]
         if not isinstance(val, int) or val < 1 or val > 100:
-            return JSONResponse(
-                {"error": "max_agents_per_project must be an integer between 1 and 100"},
-                status_code=422,
+            raise field_error(
+                "max_agents_per_project",
+                "max_agents_per_project must be an integer between 1 and 100",
             )
         pending["max_agents_per_project"] = val
 
@@ -220,36 +221,32 @@ async def update_global_settings(body: GlobalSettingsUpdateRequest):
             or not set(configured).issubset(known)
             or not {"codex", "claude"}.issubset(configured)
         ):
-            return JSONResponse(
-                {"error": "provider_models must define every registered provider"}, status_code=422
+            raise field_error(
+                "provider_models", "provider_models must define every registered provider"
             )
         normalized: dict[str, list[str]] = dict((await read_global_settings())["provider_models"])
         for slug, models in configured.items():
             if not isinstance(models, list):
-                return JSONResponse({"error": f"Models for {slug} must be a list"}, status_code=422)
+                raise field_error("provider_models", f"Models for {slug} must be a list")
             cleaned = list(
                 dict.fromkeys(
                     model.strip() for model in models if isinstance(model, str) and model.strip()
                 )
             )
             if not cleaned:
-                return JSONResponse(
-                    {"error": f"Add at least one model for {slug}"}, status_code=422
-                )
+                raise field_error("provider_models", f"Add at least one model for {slug}")
             normalized[slug] = cleaned
         pending["provider_models"] = normalized
 
     if "default_provider" in body:
         if body["default_provider"] not in {provider.slug for provider in providers.all()}:
-            return JSONResponse(
-                {"error": "default_provider is not a registered provider"}, status_code=422
-            )
+            raise field_error("default_provider", "default_provider is not a registered provider")
         pending["default_provider"] = body["default_provider"]
 
     if "enforce_default_provider" in body:
         if not isinstance(body["enforce_default_provider"], bool):
-            return JSONResponse(
-                {"error": "enforce_default_provider must be a boolean"}, status_code=422
+            raise field_error(
+                "enforce_default_provider", "enforce_default_provider must be a boolean"
             )
         pending["enforce_default_provider"] = body["enforce_default_provider"]
 
@@ -260,9 +257,9 @@ async def update_global_settings(body: GlobalSettingsUpdateRequest):
         known = {provider.slug for provider in providers.all()}
         unknown = [slug for slug in body["distribution_providers"] if slug not in known]
         if unknown:
-            return JSONResponse(
-                {"error": f"Unknown provider '{unknown[0]}' in distribution_providers"},
-                status_code=422,
+            raise field_error(
+                "distribution_providers",
+                f"Unknown provider '{unknown[0]}' in distribution_providers",
             )
         pending["distribution_providers"] = list(dict.fromkeys(body["distribution_providers"]))
 
@@ -271,7 +268,7 @@ async def update_global_settings(body: GlobalSettingsUpdateRequest):
     ):
         error = _distribution_error({**(await read_global_settings()), **pending})
         if error:
-            return JSONResponse({"error": error}, status_code=422)
+            raise field_error("provider_distribution", error)
 
     if "complexity_models" in body:
         provider_models = (
@@ -279,13 +276,13 @@ async def update_global_settings(body: GlobalSettingsUpdateRequest):
         )
         error = _complexity_models_error(body["complexity_models"], provider_models)
         if error:
-            return JSONResponse({"error": error}, status_code=422)
+            raise field_error("complexity_models", error)
         pending["complexity_models"] = body["complexity_models"]
 
     if "complexity_thinking_levels" in body:
         error = _complexity_thinking_levels_error(body["complexity_thinking_levels"])
         if error:
-            return JSONResponse({"error": error}, status_code=422)
+            raise field_error("complexity_thinking_levels", error)
         pending["complexity_thinking_levels"] = body["complexity_thinking_levels"]
 
     # Written only after every field validates, so a rejected save changes nothing.

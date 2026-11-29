@@ -40,8 +40,8 @@ class TestProjects(TestCase):
         )
         self.assertEqual(response.status_code, 422)
         data = response.json()
-        self.assertEqual(data["error"], "path_not_found")
-        self.assertIn("expanded", data)
+        self.assertEqual(list(data["errors"]), ["path_not_found"])
+        self.assertTrue(data["errors"]["path_not_found"][0].endswith("nonexistent-test-dir-xyzzy"))
 
     async def test_created_project_appears_in_list(self):
         await self.post(

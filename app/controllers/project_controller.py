@@ -10,6 +10,7 @@ from fastapi_startkit.storage.storage import Storage
 
 from app.actions.claude_hook_action import ClaudeHookAction
 from app.actions.mcp_setting_write_action import McpSettingWriteAction
+from app.exceptions.validation_errors import ValidationFailedError, field_error, general_error
 from app.models.AgentMessage import AgentMessage
 from app.models.Project import Project
 
@@ -45,7 +46,7 @@ async def index(request: Request):
         try:
             query = query.where("workspace_id", int(workspace_id_raw))
         except ValueError:
-            return JSONResponse({"error": "workspace_id must be an integer"}, status_code=422)
+            raise field_error("workspace_id", "workspace_id must be an integer")
 
     projects = await query.paginate(per_page, page)
 
@@ -93,12 +94,12 @@ async def update(request: Request, project_id: int):
         if not new_path:
             if is_inertia:
                 return _inertia_error(request, {"_": "Path is required"}, 422)
-            return JSONResponse({"error": "Path is required"}, status_code=422)
+            raise field_error("path", "Path is required")
         expanded = os.path.expanduser(new_path)
         if not os.path.isdir(expanded):
             if is_inertia:
                 return _inertia_error(request, {"_": "Directory does not exist"}, 422)
-            return JSONResponse({"error": "Directory does not exist"}, status_code=422)
+            raise field_error("path", "Directory does not exist")
         project.path = new_path
         ClaudeHookAction.prepare(expanded).execute()
         path_changed = True
@@ -130,7 +131,7 @@ async def open_directory(request: Request, project_id: int):
     project = await Project.find_or_fail(project_id)
     path = os.path.expanduser(project.path)
     if not os.path.isdir(path):
-        return JSONResponse({"error": "Directory does not exist"}, status_code=422)
+        raise field_error("path", "Directory does not exist")
     try:
         if sys.platform == "darwin":
             subprocess.Popen(["open", path])
@@ -169,7 +170,7 @@ async def upload_image(request: Request, project_id: int, file: UploadFile = Fil
     await Project.find_or_fail(project_id)
 
     if not file.content_type or not file.content_type.startswith("image/"):
-        return JSONResponse({"error": "Only image files are supported"}, status_code=422)
+        raise general_error("Only image files are supported")
 
     filename = file.filename or "image"
     base, ext = os.path.splitext(filename)
@@ -214,7 +215,13 @@ async def store(request: Request):
     if not name or not path:
         if is_inertia:
             return _inertia_error(request, {"_": "name and path are required"}, 422)
-        return JSONResponse({"error": "name and path are required"}, status_code=422)
+        raise ValidationFailedError(
+            {
+                field: [f"{field} is required"]
+                for field, value in (("name", name), ("path", path))
+                if not value
+            }
+        )
 
     existing = await Project.where("name", name).first()
     if existing:
@@ -227,9 +234,7 @@ async def store(request: Request):
         if not create_dir:
             if is_inertia:
                 return _inertia_error(request, {"path_not_found": expanded_path}, 422)
-            return JSONResponse(
-                {"error": "path_not_found", "expanded": expanded_path}, status_code=422
-            )
+            raise field_error("path_not_found", expanded_path)
         os.makedirs(expanded_path, exist_ok=True)
 
     project = await Project.create(

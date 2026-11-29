@@ -85,7 +85,7 @@ class TestComplexityModelSettingsController(TestCase):
         )
 
         self.assertEqual(response.status_code, 422)
-        self.assertIn("gpt-5.6-luna", response.json()["error"])
+        self.assertIn("gpt-5.6-luna", response.json()["message"])
         claude_models = (await self.get(URL)).json()["provider_models"]["claude"]
         self.assertNotIn("claude-opus-5-5", claude_models)
 
