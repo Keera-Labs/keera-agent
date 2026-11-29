@@ -49,7 +49,6 @@ from app.controllers import (
     remote_control_setting_controller,
     settings_controller,
     shell_controller,
-    task_controller,
     tasks_page_controller,
     terminal_controller,
 )
@@ -60,11 +59,6 @@ router = Router()
 mcp_server = KeeraServer()
 router.router.include_router(mcp_server.router(prefix="/mcp"))
 
-
-router.get("/api/projects/{project_id}/tasks", task_controller.index)
-router.post("/api/projects/{project_id}/tasks", task_controller.store)
-router.patch("/api/tasks/{task_id}", task_controller.update)
-router.delete("/api/tasks/{task_id}", task_controller.destroy)
 
 router.get("/api/projects/{project_id}/usage", project_usage_controller.show)
 router.post("/api/agent-usage-reports", agent_usage_report_controller.store)

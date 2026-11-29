@@ -2,8 +2,8 @@ import json
 
 from fastapi_startkit.jsonapi import JsonResource
 
-from app.constant.task_status import display_status
-from app.models.Task import REVIEW_FIELDS, Task
+from app.domain.tasks.constants.task_status import display_status
+from app.domain.tasks.models import REVIEW_FIELDS, Task
 
 _JSON_FIELDS = ("assignees", "acceptance_criteria", "testing_methods", "validation_steps")
 

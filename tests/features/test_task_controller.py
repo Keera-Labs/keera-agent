@@ -4,7 +4,7 @@ import time
 
 from fastapi_startkit.masoniteorm.testing import DatabaseTransaction
 
-from app.models.Task import Task
+from app.domain.tasks.models import Task
 from databases.factories.project_factory import ProjectFactory
 from databases.factories.task_factory import TaskFactory
 from tests.frozen_datetime import freeze_now
@@ -203,7 +203,7 @@ class TestTaskController(TestCase, DatabaseTransaction):
             completed_at=(cutoff - datetime.timedelta(microseconds=1)).isoformat(),
         )
 
-        with freeze_now("app.controllers.task_controller", now):
+        with freeze_now("app.domain.tasks.filters.task_filters", now):
             response = await self.get(self.tasks_url)
 
         titles = {row["attributes"]["title"] for row in response.json()["data"]}
