@@ -19,13 +19,16 @@ from app.actions.agent_health_action import (
     probe_agent,
     probe_live_agents,
 )
+from app.domain.tasks.models import Task, TaskEvent
+from app.domain.tasks.services.task_policy import (
+    ALLOWED_TRANSITIONS,
+    PRE_REVIEW_STATUSES,
+    REQUEUE_STATUS,
+)
 from app.mcp.tools import DeleteAgentTool, GetOrchestratedAgentsTool, HeartbeatTool, ListAgentsTool
 from app.models.Agent import Agent
 from app.models.AgentRelayMessage import AgentRelayMessage
-from app.models.Task import Task
-from app.models.TaskEvent import TaskEvent
 from app.services.relay_identity import RelayCaller, acting_as
-from app.services.task_policy import ALLOWED_TRANSITIONS, PRE_REVIEW_STATUSES, REQUEUE_STATUS
 from databases.factories.agent_factory import AgentFactory
 from databases.factories.project_factory import ProjectFactory
 from databases.factories.task_factory import TaskFactory

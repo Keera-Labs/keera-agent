@@ -9,12 +9,12 @@ from fastapi_startkit.masoniteorm.testing import DatabaseTransaction
 from app.actions.agent_delete_action import AgentDeleteAction
 from app.actions.agent_message_send_action import AgentMessageSendAction
 from app.actions.agent_status_action import live_agent
-from app.actions.task_transition_action import StaleTaskWriteError, write_task
+from app.domain.tasks.exceptions import StaleTaskWrite
+from app.domain.tasks.models import Task, TaskEvent
+from app.domain.tasks.services.task_writes import write_task
 from app.mcp.tools import DeleteAgentTool
 from app.models.Agent import Agent
 from app.models.AgentRelayMessage import AgentRelayMessage
-from app.models.Task import Task
-from app.models.TaskEvent import TaskEvent
 from databases.factories.agent_factory import AgentFactory
 from databases.factories.project_factory import ProjectFactory
 from databases.factories.task_factory import TaskFactory
@@ -34,7 +34,7 @@ def _failing_close_agent():
 def _failing_requeue():
     return patch(
         "app.actions.agent_delete_action.write_task",
-        side_effect=StaleTaskWriteError("task kept changing"),
+        side_effect=StaleTaskWrite("task kept changing"),
     )
 
 

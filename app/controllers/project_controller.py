@@ -145,10 +145,8 @@ async def destroy(request: Request, project_id: int):
     await Project.find_or_fail(project_id)
     try:
         # Cascade-delete related records before removing the project
+        from app.domain.tasks.models import Task, TaskDependency, TaskEvent
         from app.models.Command import Command
-        from app.models.Task import Task
-        from app.models.TaskDependency import TaskDependency
-        from app.models.TaskEvent import TaskEvent
 
         task_ids = [task.id for task in await Task.where("project_id", project_id).get()]
         if task_ids:

@@ -1,6 +1,6 @@
 from fastapi_startkit.masoniteorm import Factory
 
-from app.models.Task import Task
+from app.domain.tasks.models import Task
 
 
 class TaskFactory(Factory):

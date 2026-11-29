@@ -6,9 +6,9 @@ from enum import StrEnum
 from fastapi_startkit.application import app
 
 from app.actions.agent_status_action import live_agent, utc_now
+from app.domain.tasks.models import Task
 from app.models.Agent import Agent
 from app.models.Project import Project
-from app.models.Task import Task
 from app.services.worktree_probe import WorktreeSnapshot, probe_agent_worktrees
 
 HEALTHY_WINDOW = datetime.timedelta(seconds=90)

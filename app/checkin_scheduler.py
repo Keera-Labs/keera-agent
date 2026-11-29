@@ -42,7 +42,7 @@ def stop(project_id: int) -> bool:
 
 
 async def _has_in_progress(project_id: int) -> bool:
-    from app.models.Task import Task
+    from app.domain.tasks.models import Task
 
     count = await Task.where("project_id", project_id).where("status", "in_progress").count()
     return bool(count)

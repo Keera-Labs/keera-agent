@@ -3,7 +3,7 @@ import datetime
 from fastapi_startkit.masoniteorm import Model
 
 from app.constant.complexity import TaskComplexity
-from app.constant.task_status import TERMINAL_STATUSES
+from app.domain.tasks.constants.task_status import TERMINAL_STATUSES
 from app.models.casts import NullableInt
 
 REVIEW_FIELDS = (

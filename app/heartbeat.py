@@ -1,7 +1,7 @@
 import asyncio
 from datetime import datetime
 
-from app.constant.task_status import TERMINAL_STATUSES
+from app.domain.tasks.constants.task_status import TERMINAL_STATUSES
 
 _task: asyncio.Task | None = None
 
@@ -29,8 +29,8 @@ def is_running() -> bool:
 
 async def send_heartbeat(project_id: int) -> None:
     from app.actions.agent_message_send_action import AgentMessageSendAction
+    from app.domain.tasks.models import Task
     from app.models.Agent import Agent
-    from app.models.Task import Task
 
     pm = (
         await Agent.where("project_id", project_id)
