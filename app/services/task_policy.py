@@ -2,6 +2,7 @@ import logging
 from dataclasses import dataclass
 
 from app.constant.task_status import TERMINAL_STATUSES, canonical_status
+from app.domain.tasks.data.task_actor import TaskActor
 from app.exceptions.task_rule_rejected_error import TaskRuleRejectedError
 from app.models.Agent import Agent
 from app.models.Project import Project
@@ -39,22 +40,6 @@ CANONICAL_TERMINAL = {canonical_status(s) for s in TERMINAL_STATUSES}
 
 ENFORCE = "enforce"
 WARN = "warn"
-
-
-@dataclass(frozen=True)
-class TaskActor:
-    agent: Agent | None = None
-    authenticated: bool = False
-
-    @property
-    def agent_id(self) -> int | None:
-        return self.agent.id if self.agent else None
-
-    def is_type(self, agent_type: str) -> bool:
-        return self.agent is not None and self.agent.agent_type == agent_type
-
-    def is_assignee(self, task: Task) -> bool:
-        return self.agent is not None and self.agent.task_id == task.id
 
 
 async def task_actor(claimed_agent_id: int | None = None) -> TaskActor:
