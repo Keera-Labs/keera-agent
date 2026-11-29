@@ -4,8 +4,7 @@ import json
 from fastapi_startkit.masoniteorm.testing import DatabaseTransaction
 
 from app.actions.claude_hook_action import agent_env
-from app.mcp.server import _bind_caller_identity
-from app.mcp.tools import (
+from app.application.mcp.tools.task_tools import (
     AddTaskDependencyTool,
     CreateTaskTool,
     DeleteTaskTool,
@@ -16,10 +15,10 @@ from app.mcp.tools import (
     UpdateTaskStatusTool,
     UpdateTaskTool,
 )
+from app.domain.tasks.models import Task, TaskEvent
+from app.mcp.server import _bind_caller_identity
 from app.models.Agent import Agent
 from app.models.Project import Project
-from app.models.Task import Task
-from app.models.TaskEvent import TaskEvent
 from app.resources.agent_resource import AgentResource
 from app.services.relay_identity import (
     AGENT_TOKEN_ENV,
