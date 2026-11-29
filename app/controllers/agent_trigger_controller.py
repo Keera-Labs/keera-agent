@@ -16,6 +16,7 @@ from app.actions.agent_status_action import CLEARED_ATTENTION, live_agent, notif
 from app.actions.claude_hook_action import ClaudeHookAction, agent_env
 from app.actions.relay_delivery import deliver_pending_relay_messages
 from app.actions.terminal_write_action import TerminalWriteAction
+from app.exceptions.validation_errors import general_error
 from app.models.Agent import Agent
 from app.models.Project import Project
 from app.services.claude_config_dir import agent_config_dir
@@ -98,7 +99,7 @@ async def trigger(request: Request, agent_id: int):
     try:
         await asyncio.to_thread(validate_gemini_cli, agent.provider)
     except RuntimeError as exc:
-        return JSONResponse({"error": str(exc)}, status_code=422)
+        raise general_error(str(exc))
 
     # No PTY running — spawn a headless terminal and run claude interactively
     cwd = os.path.expanduser(project.path)

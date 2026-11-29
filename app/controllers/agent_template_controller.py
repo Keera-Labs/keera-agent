@@ -3,6 +3,7 @@ from fastapi.responses import JSONResponse
 
 from app.actions.provider_model_validate_action import ProviderModelValidateAction
 from app.constant.complexity import DEFAULT_MODEL
+from app.exceptions.validation_errors import general_error
 from app.models.AgentTemplate import AgentTemplate
 from app.requests.agent_template_request import (
     AgentTemplateStoreRequest,
@@ -18,7 +19,7 @@ async def _validate_configured_model(
     try:
         await ProviderModelValidateAction(provider, model).execute()
     except ValueError as exc:
-        return JSONResponse({"error": str(exc)}, status_code=422)
+        raise general_error(str(exc))
     return None
 
 
