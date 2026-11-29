@@ -18,7 +18,7 @@ keera-agent returns JSON directly from controllers. Do not introduce a wrapper c
    - 400 for malformed input the request model does not cover.
    - 404 for a missing record.
    - 409 for a state conflict, such as `agent_dispatch_controller` refusing to remove a worktree with uncommitted changes.
-   - 422 for validation failures. Pydantic produces 422 for request-model errors. Controllers also return 422 by hand for business-rule validation, such as `command_controller` rejecting an empty label or `agent_dispatch_controller` returning the `ValueError` from `AgentCreateAction` as a 422.
+   - 422 for validation failures, always in the shape described under "Validation errors" below. Pydantic produces it for request-model errors. For business-rule validation, raise `field_error(field, message)` or `general_error(message)` from `app/exceptions/validation_errors.py`; never build a 422 body by hand.
    - 500 only for unexpected failures, and never with raw exception text unless the controller already returns `str(exc)` as a deliberate message.
 5. Deletes return a bodyless 204: `return Response(status_code=204)`, as `task_controller.destroy` and `command_controller.destroy` do. A JSON body on a 204 causes a server-side `Response content longer than Content-Length` error.
 6. Validate request bodies with Pydantic models in `app/requests/`, and type the controller parameter with them. Do not parse raw bodies by hand in controllers.
@@ -53,7 +53,15 @@ Error with an explanatory detail:
 { "error": "The agent worktree has uncommitted changes that would be lost.", "detail": " M app/main.py" }
 ```
 
-Pydantic validation error (422) keeps FastAPI's default body.
+## Validation errors (422)
+
+Every 422 is `{"message": "<first error>", "errors": {"<field>": ["<message>", ...]}}`. This is the body Inertia's `useHttp`/`useForm` read (`http.errors.<field>`), so the frontend needs no custom client code. Use the input name as the field key; an error that belongs to no field uses the general key `"_"`.
+
+```json
+{ "message": "Name is required", "errors": { "name": ["Name is required"] } }
+```
+
+Do not return `{"error": ...}` or `{"detail": ...}` with a 422.
 
 ## Avoid
 

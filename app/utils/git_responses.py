@@ -1,5 +1,6 @@
 from fastapi.responses import JSONResponse
 
+from app.exceptions.validation_errors import general_error
 from app.services.git_repository import (
     ChangeNotFound,
     InvalidBase,
@@ -22,4 +23,7 @@ def git_error_status(error: CommandError) -> int:
 
 
 def git_error_response(error: CommandError) -> JSONResponse:
-    return JSONResponse({"detail": error.message}, status_code=git_error_status(error))
+    status = git_error_status(error)
+    if status == 422:
+        raise general_error(error.message)
+    return JSONResponse({"detail": error.message}, status_code=status)
