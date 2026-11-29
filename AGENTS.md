@@ -90,7 +90,7 @@ bash bin/build.sh --no-build  # skip Vite, just sync files
 - **Terminal:** xterm.js on the frontend, PTY via Python's `pty` module on the backend over WebSocket
 
 ### Request flow
-1. FastAPI routes are defined in `routes/web.py` and loaded via `providers/app_provider.py` at boot
+1. FastAPI routes are defined in `routes/api.py` (JSON API) and `routes/web.py` (Inertia pages, WebSockets, `/mcp`, and the API routes not yet moved) and loaded via `providers/app_provider.py` at boot, `routes/api.py` first
 2. Page routes render Inertia responses (`Inertia.render("ComponentName", props)`) — the frontend receives props directly without a separate API call
 3. API routes return `JSONResponse` directly from controllers
 4. The frontend uses the `@inertiajs/vue3` router (`router.visit(url)`) for navigation; the layout never unmounts (persistent)
@@ -110,7 +110,7 @@ bash bin/build.sh --no-build  # skip Vite, just sync files
 
 **Agent status hooks:** `ClaudeHookAction` also registers PreToolUse (`AskUserQuestion`), Notification (`permission_prompt|elicitation_dialog`), PermissionRequest, PostToolUse and UserPromptSubmit hooks pointing to `/api/agent-hook-events`, which move an agent between `running` and `needs_input` (with `attention_kind`/`attention_prompt`). PermissionRequest carries the tool name and input, so Inbox permission items show what Allow approves; the generic permission Notification is only a fallback. Permission events for `AskUserQuestion` itself are ignored (its dialog is the question), and every pending Inbox item for an agent is settled on UserPromptSubmit, Stop, or when an answer is delivered. A PostToolUse settles only pending permissions and the question with its own `tool_use_id`, and never resumes an agent that still has a pending question, because unrelated tool calls (parallel batches, subagents) keep firing while the question dialog is open. Agent PTYs get `KEERA_AGENT_ID` in their env and the hooks echo it back as the `X-Keera-Agent-Id` header, so events (and Stop) are attributed to one agent (falling back to the `.claude/worktrees/agent-<id>` cwd). An unattributed Stop only marks the project idle and never touches agents; any attributed PostToolUse/UserPromptSubmit sets a non-running agent back to `running`, so a wrongly-stopped agent self-heals on its next tool call. Agent worktrees check out the committed `.claude/settings.json`, so a project that commits it must commit the synced hooks (`artisan claude:hook`) too. Hooks keera no longer serves are listed in `_RETIRED_HOOKS` and removed on every sync, leaving user-defined hooks untouched.
 
-**Route ordering:** In `routes/web.py`, API routes must be registered before the `/{project}` wildcard page route. The `Router` wrapper exposes `get`, `post`, `put`, `patch` and `delete` helpers, so register every verb with `router.<method>(...)`.
+**Route ordering:** API routes must be registered before the `/{project}` wildcard page route. `AppProvider.boot` includes the `routes/api.py` router before the `routes/web.py` one, and within `routes/web.py` any remaining API route stays above the wildcard block (`tests/features/test_route_order.py` guards this). The `Router` wrapper exposes `get`, `post`, `put`, `patch` and `delete` helpers, so register every verb with `router.<method>(...)`.
 
 **Data model relationships:**
 - `Workspace` has many `Projects` (via `workspace_id` FK, nullable — projects can be unassigned)
@@ -119,10 +119,12 @@ bash bin/build.sh --no-build  # skip Vite, just sync files
 - `TerminalSession` has many `TerminalOutput` records
 
 ### Directory layout
+- `app/application/`, `app/domain/`, `app/infrastructure/` — the domain-driven layout described in `.ai/skills/architecture/SKILL.md`; the `tasks` context lives there, other contexts still use the flat directories below
 - `app/controllers/` — one file per resource, plain async functions (no class-based views)
 - `app/models/` — minimal Masonite ORM models (just `__table__` declaration; schema is in migrations)
 - `databases/migrations/` — timestamped migration files; filename prefix determines run order
-- `routes/web.py` — all routes in one file
+- `routes/api.py` — JSON API routes, registered first
+- `routes/web.py` — page, WebSocket and MCP routes, plus API routes not yet moved to `routes/api.py`
 - `resources/js/app.ts` — Inertia entry point: page resolution and the persistent default layout
 - `resources/js/layouts/AppLayout.vue` — the persistent shell (sidebar, terminals, modals via `ModalLayer.vue`)
 - `resources/js/{queries,stores,composables}/` — Pinia Colada queries, Pinia stores and composables
@@ -141,7 +143,7 @@ bash bin/build.sh --no-build  # skip Vite, just sync files
 1. Create `databases/migrations/YYYY_MM_DD_HHMMSS_create_<table>.py` with `up`/`down` async methods
 2. Create `app/models/<Model>.py` with `__table__`
 3. Create `app/controllers/<resource>_controller.py` with async handler functions
-4. Wire routes in `routes/web.py` (API routes before the `/{project}` wildcard)
+4. Wire API routes in `routes/api.py` and page routes in `routes/web.py` (pages before the `/{project}` wildcard)
 5. Run `uv run python artisan db:migrate`
 
 **Controller method naming:** Name controller methods with resourceful RESTful action verbs — `index` (list), `show` (single), `store` (create), `update` (edit), `destroy` (delete), plus `create`/`edit` for form endpoints. Prefer these over ad-hoc verb-noun names: a GET/POST pair for a sub-resource should read as `show`/`store` (or `index`/`update`) on its own controller, not `get_default`/`set_default` on an unrelated one. When a resource grows its own verbs, give it its own `<resource>_controller.py`.
@@ -149,7 +151,7 @@ bash bin/build.sh --no-build  # skip Vite, just sync files
 ### Testing
 Tests are async unittest and hit a real DB (no mocks).
 
-**Reference example:** `app/controllers/task_controller.py` + `tests/features/test_task_controller.py` are the canonical pattern to copy when adding a resource — Pydantic request models for validation (`app/requests/task_request.py`), JSON columns typed as `list` on the model so the ORM casts them, a `JsonResource` subclass for output (`app/resources/task_resource.py`), and factory-driven tests.
+**Reference example:** `app/application/api/tasks/controllers/task_controller.py` + `tests/features/test_task_controller.py` are the canonical pattern to copy when adding a resource — Pydantic request models for validation (`app/application/api/tasks/requests/task_request.py`), reads through `app/domain/tasks/repositories/`, writes through `{Resource}{Method}Action` classes in `app/domain/tasks/actions/`, JSON columns typed as `list` on the model so the ORM casts them, a `JsonResource` subclass for output (`app/application/api/tasks/resources/task_resource.py`), and factory-driven tests.
 
 **Conventions:**
 - Base class `tests/test_case.py::TestCase` (wraps `HttpTestCase`); feature/controller tests live in `tests/features/`.

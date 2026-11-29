@@ -25,16 +25,16 @@ One file per resource in `app/controllers/`, named `<resource>_controller.py`. U
 
 Use resourceful verbs: `index` (list), `show` (single), `store` (create), `update` (edit), `destroy` (delete), plus `create`/`edit` for Inertia form pages. Do not invent verb-noun names such as `get_default` or `set_default` on an unrelated controller. When a resource grows its own verbs, give it its own controller.
 
-The canonical shape is `app/controllers/task_controller.py`:
+The canonical shape is `app/application/api/tasks/controllers/task_controller.py`:
 
 ```python
-from app.models.Task import Task
-from app.requests.task_request import TaskStoreRequest
-from app.resources.task_resource import TaskResource
+from app.application.api.tasks.requests.task_request import TaskStoreRequest
+from app.application.api.tasks.resources.task_resource import TaskResource
+from app.domain.tasks.actions.task_store_action import TaskStoreAction
 
 
 async def store(body: TaskStoreRequest, project_id: int) -> TaskResource:
-    task = await Task.create({**body.model_dump(), "project_id": project_id, "status": "pending"})
+    task = await TaskStoreAction.prepare(project_id, body.model_dump()).handle()
     return TaskResource(task)
 ```
 

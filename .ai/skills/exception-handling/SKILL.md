@@ -21,7 +21,7 @@ Before adding a catch, identify what must happen differently: translation, recov
 ```python
 from fastapi.responses import JSONResponse
 
-from app.models.Task import Task
+from app.domain.tasks.models import Task
 
 
 async def show(task_id: int) -> JSONResponse:
