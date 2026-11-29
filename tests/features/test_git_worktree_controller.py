@@ -178,14 +178,14 @@ class TestGitWorktreeController(TestCase, DatabaseTransaction):
         response = await self.destroy(self.repo.root, force=True)
 
         response.assert_status(422)
-        assert response.json()["error"] == "The main worktree cannot be removed"
+        assert response.json()["message"] == "The main worktree cannot be removed"
         assert self.repo.root.exists()
 
     async def test_destroy_rejects_unknown_paths(self):
         response = await self.destroy(self.repo.base / "nowhere")
 
         response.assert_status(422)
-        assert "error" in response.json()
+        assert "message" in response.json()
 
     async def test_destroy_refuses_a_worktree_locked_by_a_running_session(self):
         path = self.repo.add_worktree("../locked", "locked-work")
@@ -248,7 +248,7 @@ class TestGitWorktreeController(TestCase, DatabaseTransaction):
         response = await self.destroy("\x00")
 
         response.assert_status(422)
-        assert "error" in response.json()
+        assert "message" in response.json()
 
     async def test_rejects_prunable_worktree(self):
         path = self.repo.add_worktree(".claude/worktrees/agent-3", "gone")

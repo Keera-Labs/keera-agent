@@ -254,7 +254,7 @@ class TestGitBranchChangesController(TestCase, DatabaseTransaction):
             f"/api/projects/{self.project.id}/git/branch-changes", params={"base": "nope"}
         )
         response.assert_status(422)
-        assert response.json()["detail"] == "Unknown base branch: nope"
+        assert response.json()["message"] == "Unknown base branch: nope"
         for bad in ("--output=x", "../dev", "dev/../main"):
             response = await self.get(
                 f"/api/projects/{self.project.id}/git/branch-changes",

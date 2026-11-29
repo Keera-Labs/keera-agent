@@ -10,7 +10,7 @@ from app.requests.git_request import GitWorktreeDestroyQuery
 from app.services.git_repository import GitRepository
 from app.services.process import CommandError
 from app.utils.agent_worktree import agent_id_for_worktree
-from app.utils.git_responses import git_error_response, git_error_status
+from app.utils.git_responses import git_error_response, git_error_status, raise_if_invalid_input
 from app.utils.project_paths import project_root
 
 
@@ -18,6 +18,7 @@ async def destroy(project_id: int, query: Annotated[GitWorktreeDestroyQuery, Que
     try:
         await remove_worktree(project_id, query.worktree, force=query.force)
     except CommandError as e:
+        raise_if_invalid_input(e)
         return JSONResponse({"error": e.message}, status_code=git_error_status(e))
     return Response(status_code=204)
 
