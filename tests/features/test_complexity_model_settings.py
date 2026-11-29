@@ -171,6 +171,6 @@ class TestProviderEnforcementHttpSpawn(TestCase, DatabaseTransaction):
 
         self.assertEqual(response.status_code, 422)
         self.assertEqual(
-            response.json()["error"],
+            response.json()["message"],
             "Provider codex is not allowed: settings enforce default provider claude",
         )

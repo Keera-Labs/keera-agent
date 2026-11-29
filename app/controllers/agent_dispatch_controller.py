@@ -5,6 +5,7 @@ import os
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
+from app.exceptions.validation_errors import general_error
 from app.models.Agent import Agent
 from app.requests.agent_requests import AgentStoreRequest
 from app.resources.agent_resource import AgentResource
@@ -21,7 +22,7 @@ async def spawn(request: Request, body: AgentStoreRequest, project_id: int):
     try:
         agent = await AgentCreateAction(project_id=project_id, request=body).execute()
     except ValueError as e:
-        return JSONResponse({"error": str(e)}, status_code=422)
+        raise general_error(str(e))
     message = (body.message or "").strip() or None
 
     # Push agent_created to ALL active connections for this project
