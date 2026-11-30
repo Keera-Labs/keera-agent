@@ -3,6 +3,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi_startkit.fastapi.exceptions import ValidationExceptionHandler
 from fastapi_startkit.masoniteorm.exceptions import ModelNotFoundException
+from fastapi_startkit.validation.message_bag import MessageBag
 
 from app.exceptions.agent_question_conflict_error import AgentQuestionConflictError
 from app.exceptions.validation_errors import GENERAL_FIELD, ValidationFailedError
@@ -26,19 +27,18 @@ async def agent_question_conflict_handler(
 
 
 async def validation_failed_handler(request: Request, exc: ValidationFailedError) -> JSONResponse:
-    return JSONResponse({"message": exc.message, "errors": exc.errors}, status_code=422)
+    return JSONResponse(MessageBag(exc.errors).to_dict(), status_code=422)
 
 
 PYDANTIC_VALUE_ERROR_PREFIX = "Value error, "
 
 
 def request_validation_errors(exc: RequestValidationError) -> dict[str, list[str]]:
-    errors: dict[str, list[str]] = {}
+    bag = MessageBag()
     for error in exc.errors():
         field = ".".join(str(part) for part in error["loc"][1:]) or GENERAL_FIELD
-        message = error["msg"].removeprefix(PYDANTIC_VALUE_ERROR_PREFIX)
-        errors.setdefault(field, []).append(message)
-    return errors
+        bag.add(field, error["msg"].removeprefix(PYDANTIC_VALUE_ERROR_PREFIX))
+    return bag.messages
 
 
 async def request_validation_handler(request: Request, exc: RequestValidationError):
