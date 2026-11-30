@@ -62,7 +62,7 @@ class TestGitStageController(TestCase, DatabaseTransaction):
         for bad in ["../outside", "/etc/passwd", "link/secret.txt", "a/../../x"]:
             response = await self.post(self.url("stage"), json={"paths": [bad]})
             response.assert_status(422)
-            assert response.json()["detail"] == f"Invalid path: {bad}"
+            assert response.json()["message"] == f"Invalid path: {bad}"
 
     async def test_requires_paths_or_all(self):
         response = await self.post(self.url("stage"), json={})
