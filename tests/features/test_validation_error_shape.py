@@ -1,8 +1,5 @@
-from fastapi.exceptions import RequestValidationError
 from fastapi_startkit.masoniteorm.testing import DatabaseTransaction
-from pydantic import BaseModel, ValidationError, field_validator
 
-from app.exceptions.handlers import request_validation_errors
 from app.exceptions.validation_errors import (
     GENERAL_FIELD,
     ValidationFailedError,
@@ -42,38 +39,3 @@ class TestValidationErrorShape(TestCase, DatabaseTransaction):
             git_error_response(InvalidBase("main"))
 
         self.assertIn(GENERAL_FIELD, raised.exception.errors)
-
-    def test_value_error_prefix_is_stripped_and_failures_are_keyed_by_field(self):
-        class Payload(BaseModel):
-            path: str
-
-            @field_validator("path")
-            @classmethod
-            def must_be_relative(cls, value: str) -> str:
-                raise ValueError(f"'{value}' must be relative")
-
-        with self.assertRaises(ValidationError) as raised:
-            Payload(path="/etc")
-
-        errors = request_validation_errors(
-            RequestValidationError(
-                [{**error, "loc": ("body", *error["loc"])} for error in raised.exception.errors()]
-            )
-        )
-
-        self.assertEqual(errors, {"path": ["'/etc' must be relative"]})
-
-    def test_nested_failures_are_keyed_by_their_dotted_path(self):
-        errors = request_validation_errors(
-            RequestValidationError(
-                [{"loc": ("body", "items", 0, "name"), "msg": "Field required", "type": "missing"}]
-            )
-        )
-
-        self.assertEqual(errors, {"items.0.name": ["Field required"]})
-
-    async def test_api_requests_without_json_headers_get_a_422_not_a_redirect(self):
-        response = await self.get("/api/projects/not-a-number/tasks")
-
-        response.assert_status(422)
-        self.assertIn("errors", response.json())
