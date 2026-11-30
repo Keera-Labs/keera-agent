@@ -29,3 +29,14 @@ gh webhook forward --repo=<owner>/<repo> --events=pull_request \
 Create a repository webhook (Settings > Webhooks) with the payload URL `https://<tunnel-host>/api/github/webhook`, content type `application/json`, the same secret, and the `Pull requests` event.
 
 keera only accepts requests whose `Host` header is its own address, so the tunnel must rewrite it, for example `ngrok http 4545 --host-header=rewrite`.
+
+## Merge handling
+
+A `pull_request` delivery with `action=closed` and `merged=true` is matched to keera tasks whose `pr_url` equals the pull request's `html_url` and whose `pr_number` matches; a task without a `pr_url` is never matched, so the same PR number in another repository cannot collide.
+
+For each matching task that is not already `merged`, `done` or `cancelled`:
+
+- The merge is recorded with the pull request head SHA as `merged_sha`, through the task merge action when the task is `approved` at that SHA. In any other state GitHub is authoritative: the task moves to `merged` and a task event with the reason `merged on GitHub` is written.
+- The task's assigned agent and its orchestrator (or the project's PM when none is set) each get a relay message with the PR number, title, merged SHA and base branch, prompting them to open the next stacked PR. A task with no assigned agent still notifies the PM.
+
+Each processed delivery's `X-GitHub-Delivery` id is stored, so a redelivery changes and notifies nothing. Closed-unmerged pull requests, unmatched pull requests and other events return `200` with no side effects.
