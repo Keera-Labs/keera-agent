@@ -1,5 +1,6 @@
 from fastapi_startkit.fastapi import Router
 
+from app.application.api.github.controllers import webhook_controller as github_webhook_controller
 from app.controllers import (
     project_controller,
     project_task_rules_controller,
@@ -8,6 +9,8 @@ from app.controllers import (
 )
 
 router = Router()
+
+router.post("/api/github/webhook", github_webhook_controller.store)
 
 router.get("/api/workspaces", workspace_controller.index)
 router.post("/api/workspaces", workspace_controller.store)
