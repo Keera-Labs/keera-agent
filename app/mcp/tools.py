@@ -15,16 +15,16 @@ from app.actions.agent_health_action import (
     record_heartbeat,
 )
 from app.actions.command_run_start_action import start_command_run
-from app.actions.task_transition_action import (
-    TaskMergeAction,
-    TaskTransitionAction,
-    record_task_event,
-    revoke_stale_approval,
-    soft_delete_task,
-    write_task,
-)
 from app.constant.agent_types import DEFAULT_AGENT_TYPE, AgentType
 from app.constant.task_status import TERMINAL_STATUSES, TaskStatus, canonical_status
+from app.domain.tasks.actions.task_delete_action import TaskDeleteAction
+from app.domain.tasks.actions.task_merge_action import TaskMergeAction
+from app.domain.tasks.actions.task_transition_action import TaskTransitionAction
+from app.domain.tasks.services.task_writes import (
+    record_task_event,
+    revoke_stale_approval,
+    write_task,
+)
 from app.exceptions.task_rule_rejected_error import TaskRuleRejectedError
 from app.models.Command import Command
 from app.models.Project import Project
@@ -439,7 +439,7 @@ class UpdateTaskStatusTool(Tool):
         try:
             warnings = await TaskTransitionAction.prepare(
                 task, status, actor, head_sha=arguments.get("head_sha")
-            ).execute()
+            ).handle()
         except TaskRuleRejectedError as exc:
             return Response.text(f"Error: {exc}")
         return Response.text(
@@ -477,7 +477,7 @@ class DeleteTaskTool(Tool):
             return Response.text(f"Error: {exc}")
 
         title = task.title or task.body or f"#{task.id}"
-        await soft_delete_task(task, actor.agent_id, warnings)
+        await TaskDeleteAction.prepare(task.id, actor.agent_id, warnings).handle()
         return Response.text(_with_warnings(f"Task '{title}' deleted.", warnings))
 
 
@@ -542,7 +542,7 @@ class RecordMergeTool(Tool):
         try:
             if not merged_sha:
                 merged_sha = await merged_pull_request_head(task)
-            warnings = await TaskMergeAction.prepare(task, actor, merged_sha).execute()
+            warnings = await TaskMergeAction.prepare(task, actor, merged_sha).handle()
         except TaskRuleRejectedError as exc:
             return Response.text(f"Error: {exc}")
         return Response.text(
