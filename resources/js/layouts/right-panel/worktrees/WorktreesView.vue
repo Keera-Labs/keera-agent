@@ -1,31 +1,19 @@
 <script setup lang="ts">
 import { ChevronRight, FolderGit2, Trash2 } from '@lucide/vue'
 import { computed, ref } from 'vue'
-import { useGitBase } from '@/composables/useGitBase'
 import { useGitWorktree, worktreeLabel } from '@/composables/useGitWorktree'
-import { useGitBranchChanges, useGitStatus, useGitWorktreeChanges, type GitWorktree } from '@/queries/gitQuery'
+import { useGitWorktreeChanges, type GitWorktree } from '@/queries/gitQuery'
 import type { Project } from '@/types/type'
-import BasePicker from '../source-control/BasePicker.vue'
-import WorktreePicker from '../source-control/WorktreePicker.vue'
+import WorktreeHeader from '../source-control/WorktreeHeader.vue'
 import RemoveWorktreeModal from './RemoveWorktreeModal.vue'
 
 const props = defineProps<{ project: Project }>()
 const emit = defineEmits<{ open: [] }>()
 const projectId = () => props.project.id
 
-const { worktrees, selected, target, select } = useGitWorktree(projectId)
-const { status } = useGitStatus(target)
-const isRepo = computed(() => status.value?.is_repo === true)
-const hasCommits = computed(() => isRepo.value && status.value?.has_commits === true)
-const comparisonBase = useGitBase(projectId, target, hasCommits)
-const branchQuery = useGitBranchChanges(target, comparisonBase.base, () => isRepo.value && comparisonBase.ready.value)
+const { worktrees, selected, select } = useGitWorktree(projectId)
 const changesQuery = useGitWorktreeChanges(projectId)
 const changes = computed(() => changesQuery.data.value ?? {})
-
-const branchLabel = computed(() => {
-    if (!status.value) return ''
-    return status.value.detached ? `detached @ ${status.value.head?.slice(0, 7)}` : status.value.branch ?? 'no branch'
-})
 
 const isDirty = (worktree: GitWorktree) => (changes.value[worktree.path] ?? 0) > 0
 const others = computed(() => {
@@ -46,26 +34,7 @@ function open(worktree: GitWorktree) {
 
 <template>
     <div class="flex-1 min-h-0 flex flex-col min-w-0 text-ui-12 text-zinc-700" data-testid="worktrees-view">
-        <div class="flex items-center gap-2 h-12 px-3 shrink-0 border-b border-stroke">
-            <WorktreePicker
-                v-if="isRepo"
-                class="min-w-0 flex-1"
-                :worktrees="worktrees"
-                :selected="selected"
-                :branch-label="branchLabel"
-                :changes="changes"
-                @select="select"
-            />
-            <span v-else class="flex-1" />
-            <BasePicker
-                v-if="hasCommits && branchQuery.data.value"
-                class="min-w-0 shrink-0"
-                :branches="comparisonBase.branches.value"
-                :current="branchQuery.data.value.base"
-                :default-base="comparisonBase.defaultBase.value"
-                @select="comparisonBase.select"
-            />
-        </div>
+        <WorktreeHeader :project="project" />
 
         <div class="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-3 py-3">
             <button

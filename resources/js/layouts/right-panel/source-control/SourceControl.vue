@@ -1,24 +1,20 @@
 <script setup lang="ts">
-import { useQueryCache } from '@pinia/colada'
-import {
-    ArrowDown, ArrowUp, ChevronDown, CircleAlert, CircleCheck, Ellipsis, GitBranch, GitPullRequest, History, RefreshCw, X,
-} from '@lucide/vue'
-import { computed, ref } from 'vue'
+import { ChevronDown, CircleAlert, CircleCheck, GitBranch, GitPullRequest, X } from '@lucide/vue'
+import { computed } from 'vue'
 import { useGitBase } from '@/composables/useGitBase'
 import { useGitWorktree, worktreeLabel } from '@/composables/useGitWorktree'
 import { useRefetchOnWindowFocus } from '@/composables/useRefetchOnWindowFocus'
 import {
-    gitKeys, isOpenPullRequest, useGitActions, useGitBranchChanges, useGitCommits, useGitPullRequest, useGitStatus, useGitWorktreeChanges,
+    gitKeys, isOpenPullRequest, useGitActions, useGitBranchChanges, useGitPullRequest, useGitStatus,
     type GitFileChange, type GitPaths, type GitWorktree,
 } from '@/queries/gitQuery'
 import { useDiffStore } from '@/stores/diffStore'
 import { useEditorStore } from '@/stores/editorStore'
 import type { Project } from '@/types/type'
-import BasePicker from './BasePicker.vue'
 import ChangeList from './ChangeList.vue'
 import PanelMenu from './PanelMenu.vue'
 import { menuItemClass, useCommitDraft, type ChangeRow } from './sourceControl'
-import WorktreePicker from './WorktreePicker.vue'
+import WorktreeHeader from './WorktreeHeader.vue'
 
 const props = defineProps<{ project: Project }>()
 const projectId = () => props.project.id
@@ -39,25 +35,13 @@ const hasComparison = computed(() => !!branchQuery.data.value?.merge_base)
 const showCommitted = computed(() =>
     hasCommits.value && !!branchQuery.data.value && (branchQuery.data.value.ahead > 0 || committed.value.length > 0),
 )
-const worktreeChangesQuery = useGitWorktreeChanges(projectId, isRepo)
-const worktreeChanges = computed(() => worktreeChangesQuery.data.value ?? {})
 const pullRequestQuery = useGitPullRequest(target, isRepo)
 const actions = useGitActions(target)
 const editor = useEditorStore()
 const diffs = useDiffStore()
 
-const historyOpen = ref(false)
-const commitsQuery = useGitCommits(target, historyOpen)
-
 const message = useCommitDraft(target)
 
-const branchLabel = computed(() => {
-    if (!status.value) return ''
-    return status.value.detached ? `detached @ ${status.value.head?.slice(0, 7)}` : status.value.branch ?? 'no branch'
-})
-const branchTitle = computed(() =>
-    status.value?.upstream ? `${status.value.branch} → ${status.value.upstream}` : branchLabel.value,
-)
 // The file editor reads the project's own checkout, so files of another worktree only open as diffs.
 const canOpenFile = computed(() => target.value?.worktree === null)
 
@@ -145,7 +129,6 @@ const commit = (push: boolean) =>
         if (push) await actions.push.mutateAsync()
     })
 
-const push = () => run(() => actions.push.mutateAsync())
 const createPullRequest = () => run(() => actions.createPullRequest.mutateAsync())
 
 function onMessageKeydown(event: KeyboardEvent) {
@@ -154,17 +137,6 @@ function onMessageKeydown(event: KeyboardEvent) {
     if (!canCommit.value || (push && !onBranch.value)) return
     event.preventDefault()
     commit(push)
-}
-
-const queryCache = useQueryCache()
-const refreshing = ref(false)
-async function refresh() {
-    refreshing.value = true
-    try {
-        await queryCache.invalidateQueries({ key: gitKeys.project(projectId()) })
-    } finally {
-        refreshing.value = false
-    }
 }
 
 const openRow = (row: ChangeRow) => openDiff(row.file, row.state === 'staged')
@@ -186,97 +158,12 @@ function openFile(file: GitFileChange) {
     editor.open(props.project.id, file.path)
 }
 
-const formatDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
-
-const headerButton = 'p-1 rounded text-zinc-400 hover:text-zinc-700 hover:bg-zinc-200/70 transition-colors cursor-pointer disabled:text-zinc-300 disabled:cursor-default disabled:hover:bg-transparent'
 const outlineButton = 'shrink-0 h-10 flex items-center justify-center gap-1.5 px-4 rounded-lg border border-stroke bg-surface text-ui-13 font-medium transition-colors'
 </script>
 
 <template>
     <div class="flex-1 min-h-0 flex flex-col min-w-0 text-ui-12 text-zinc-700" data-testid="source-control">
-        <div class="relative flex items-center gap-2 h-12 px-3 shrink-0 border-b border-stroke">
-            <WorktreePicker
-                v-if="status?.is_repo"
-                class="min-w-0 flex-1"
-                :worktrees="worktrees"
-                :selected="selectedWorktree"
-                :branch-label="branchLabel"
-                :title="branchTitle"
-                :changes="worktreeChanges"
-                @select="selectWorktree"
-            />
-            <span v-else class="flex-1" />
-            <span
-                v-if="status?.ahead || status?.behind"
-                class="shrink-0 flex items-center gap-1 font-mono text-ui-11 text-zinc-500"
-                :title="`${status.ahead} to push, ${status.behind} to pull`"
-            >
-                <span v-if="status.ahead" class="flex items-center"><ArrowUp :size="11" />{{ status.ahead }}</span>
-                <span v-if="status.behind" class="flex items-center"><ArrowDown :size="11" />{{ status.behind }}</span>
-            </span>
-
-            <div class="flex items-center shrink-0">
-                <PanelMenu v-model:open="historyOpen" label="Recent commits" menu-class="w-56 max-h-80 overflow-y-auto">
-                    <template #trigger="{ toggle: toggleHistory }">
-                        <button type="button" :class="headerButton" title="Recent commits" aria-label="Recent commits" :disabled="!isRepo" @click="toggleHistory">
-                            <History :size="14" />
-                        </button>
-                    </template>
-                    <p v-if="!status?.has_commits" class="px-3 py-2 text-zinc-400">No commits yet</p>
-                    <p v-else-if="commitsQuery.isLoading.value" class="px-3 py-2 text-zinc-400">Loading…</p>
-                    <p v-else-if="commitsQuery.error.value" class="px-3 py-2 text-danger">{{ commitsQuery.error.value.message }}</p>
-                    <template v-else>
-                        <div v-for="entry in commitsQuery.data.value" :key="entry.sha" class="px-3 py-1.5" :title="entry.sha">
-                            <p class="truncate text-zinc-800">{{ entry.subject }}</p>
-                            <p class="text-ui-11 text-zinc-400">
-                                <span class="font-mono">{{ entry.short_sha }}</span> · {{ entry.author }} · {{ formatDate(entry.date) }}
-                            </p>
-                        </div>
-                    </template>
-                </PanelMenu>
-
-                <PanelMenu label="More actions">
-                    <template #trigger="{ toggle: toggleMore }">
-                        <button type="button" :class="headerButton" title="More actions" aria-label="More actions" :disabled="!isRepo" @click="toggleMore">
-                            <Ellipsis :size="14" />
-                        </button>
-                    </template>
-                    <template #default="{ close }">
-                        <button type="button" role="menuitem" :class="menuItemClass" :disabled="!changes.length || actions.isBusy.value" @click="close(); setStaged(true, 'all')">
-                            Stage all changes
-                        </button>
-                        <button type="button" role="menuitem" :class="menuItemClass" :disabled="!staged.length || actions.isBusy.value" @click="close(); setStaged(false, 'all')">
-                            Unstage all changes
-                        </button>
-                        <button type="button" role="menuitem" :class="menuItemClass" :disabled="!canPush" @click="close(); push()">
-                            Push
-                        </button>
-                    </template>
-                </PanelMenu>
-
-                <button
-                    type="button"
-                    data-testid="refresh-source-control"
-                    aria-label="Refresh source control"
-                    title="Refresh"
-                    :aria-busy="refreshing"
-                    :disabled="refreshing"
-                    :class="headerButton"
-                    @click="refresh"
-                >
-                    <RefreshCw :size="14" :class="refreshing && 'animate-spin'" />
-                </button>
-            </div>
-
-            <BasePicker
-                v-if="hasCommits && branchQuery.data.value"
-                class="min-w-0 shrink-0"
-                :branches="comparisonBase.branches.value"
-                :current="comparedBase"
-                :default-base="comparisonBase.defaultBase.value"
-                @select="comparisonBase.select"
-            />
-        </div>
+        <WorktreeHeader :project="project" :actions="actions" />
 
         <p v-if="(isLoading || !target) && !status" class="px-3 py-2 text-zinc-400">Loading…</p>
 
