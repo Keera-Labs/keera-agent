@@ -1,6 +1,7 @@
 from fastapi_startkit.fastapi import Router
 
 from app.application.api.github.controllers import webhook_controller as github_webhook_controller
+from app.application.api.tasks.controllers import task_controller
 from app.controllers import (
     project_controller,
     project_task_rules_controller,
@@ -27,3 +28,8 @@ router.get("/api/projects/{project_id}/task-rules", project_task_rules_controlle
 router.put("/api/projects/{project_id}/task-rules", project_task_rules_controller.update)
 router.post("/api/projects/{project_id}/upload-image", project_controller.upload_image)
 router.post("/api/projects/{project_id}/open-directory", project_controller.open_directory)
+
+router.get("/api/projects/{project_id}/tasks", task_controller.index)
+router.post("/api/projects/{project_id}/tasks", task_controller.store)
+router.patch("/api/tasks/{task_id}", task_controller.update)
+router.delete("/api/tasks/{task_id}", task_controller.destroy)

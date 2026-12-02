@@ -15,6 +15,7 @@ from app.actions.agent_health_action import (
     record_heartbeat,
 )
 from app.actions.command_run_start_action import start_command_run
+from app.application.api.tasks.requests.task_request import TaskReviewFields
 from app.constant.agent_types import DEFAULT_AGENT_TYPE, AgentType
 from app.constant.task_status import TERMINAL_STATUSES, TaskStatus, canonical_status
 from app.domain.tasks.actions.task_delete_action import TaskDeleteAction
@@ -31,7 +32,6 @@ from app.models.Project import Project
 from app.models.Task import REVIEW_FIELDS, Task
 from app.models.TaskDependency import TaskDependency
 from app.models.TaskEvent import TaskEvent
-from app.requests.task_request import TaskReviewFields
 from app.services.command_workspace import CommandWorkspace
 from app.services.process import CommandError
 from app.services.pull_request_head import merged_pull_request_head

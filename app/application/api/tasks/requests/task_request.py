@@ -3,7 +3,7 @@ from typing import List, Optional
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.constant.complexity import TaskComplexity
-from app.constant.task_status import TaskStatus
+from app.domain.tasks.constants.task_status import TaskStatus
 
 
 class TaskStoreRequest(BaseModel):
