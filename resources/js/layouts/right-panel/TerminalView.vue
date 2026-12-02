@@ -3,6 +3,7 @@ import { RotateCw } from '@lucide/vue'
 import { storeToRefs } from 'pinia'
 import { computed, nextTick, watch } from 'vue'
 import { shellKey, useShellStore } from '@/stores/shellStore'
+import WorktreeHeader from './source-control/WorktreeHeader.vue'
 import { usePanelWorktree } from './usePanelWorktree'
 
 const props = defineProps<{ visible: boolean }>()
@@ -25,6 +26,7 @@ watch([() => props.visible, currentKey], async ([visible]) => {
 
 <template>
     <section v-show="visible" data-testid="terminal-view" aria-label="Terminal" class="flex-1 min-h-0 min-w-0 flex flex-col">
+        <WorktreeHeader v-if="visible && activeProject" :key="activeProject.id" :project="activeProject" />
         <div class="shrink-0 flex items-center gap-2 px-4 pt-3 pb-2 text-ui-11 text-zinc-400">
             <span data-testid="terminal-place" class="flex-1 min-w-0 truncate" :title="branch ? `${place} · ${branch}` : place">
                 Shell in {{ place }}<template v-if="branch"> · <span class="font-mono">{{ branch }}</span></template>

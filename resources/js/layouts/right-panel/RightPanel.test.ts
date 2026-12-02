@@ -50,7 +50,7 @@ function mountPanel() {
     return wrapper
 }
 
-const project = { id: 3, name: 'salut-ai', path: '/code/salut-ai' } as Project
+const project = { id: 3, name: 'salut-ai', slug: 'salut-ai', path: '/code/salut-ai' } as Project
 const statusCalls = () => fetchMock.mock.calls.filter(([url]) => url.endsWith('/git/status')).length
 const AGENT_TREE = '/code/salut-ai/.claude/worktrees/agent-7'
 
@@ -182,5 +182,67 @@ describe('RightPanel', () => {
         expect(fetchMock.mock.calls.filter(([url]) => url.endsWith('/git/branch-changes'))).toHaveLength(2)
         expect(w.get('[data-testid="committed-changes"]').text()).toContain('committed.ts')
         expect(fetchMock).toHaveBeenCalledWith('/api/projects/3/git/pull-request', { headers: { Accept: 'application/json' } })
+    })
+
+    it('shows the shared worktree header on Changes, Worktrees and Terminal tabs only, keeping selection in sync', async () => {
+        worktrees = [
+            gitWorktree('/code/salut-ai', { branch: 'dev', is_main: true, is_current: true }),
+            gitWorktree(AGENT_TREE, { branch: 'worktree-agent-7', agent_id: 7, agent_name: 'Diff Frontend' }),
+        ]
+        vi.stubGlobal('WebSocket', class {
+            static OPEN = 1
+            readyState = 1
+            binaryType = ''
+            send = vi.fn()
+            close = vi.fn()
+        })
+        vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+
+        const w = mountPanel()
+        useProjectStore().setActiveProject(project)
+        await flushPromises()
+
+        const expectFullHeader = () => {
+            expect(w.findAll('[data-testid="worktree-header"]')).toHaveLength(1)
+            expect(w.find('[data-testid="branch-pill"]').exists()).toBe(true)
+            expect(w.find('[aria-label="Recent commits"]').exists()).toBe(true)
+            expect(w.find('[aria-label="More actions"]').exists()).toBe(true)
+            expect(w.find('[data-testid="refresh-source-control"]').exists()).toBe(true)
+            expect(w.find('[data-testid="base-picker"]').exists()).toBe(true)
+        }
+
+        expectFullHeader()
+
+        await w.get('[role="tab"][data-view="files"]').trigger('click')
+        await flushPromises()
+        expect(w.find('[data-testid="worktree-header"]').exists()).toBe(false)
+
+        await w.get('[role="tab"][data-view="commands"]').trigger('click')
+        await flushPromises()
+        expect(w.find('[data-testid="worktree-header"]').exists()).toBe(false)
+
+        await w.get('[role="tab"][data-view="worktrees"]').trigger('click')
+        await flushPromises()
+        expectFullHeader()
+
+        await w.get('[data-testid="branch-pill"]').trigger('click')
+        await w.findAll('[data-testid="worktree-option"]')[1]!.trigger('click')
+        await flushPromises()
+        expect(w.get('[data-testid="worktree-label"]').text()).toBe('Diff Frontend')
+
+        await w.get('[role="tab"][data-view="terminal"]').trigger('click')
+        await flushPromises()
+        expectFullHeader()
+        expect(w.get('[data-testid="worktree-label"]').text()).toBe('Diff Frontend')
+
+        await w.get('[data-testid="branch-pill"]').trigger('click')
+        await w.findAll('[data-testid="worktree-option"]')[0]!.trigger('click')
+        await flushPromises()
+        expect(w.find('[data-testid="worktree-label"]').exists()).toBe(false)
+
+        await w.get('[role="tab"][data-view="changes"]').trigger('click')
+        await flushPromises()
+        expectFullHeader()
+        expect(w.find('[data-testid="worktree-label"]').exists()).toBe(false)
     })
 })

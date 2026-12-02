@@ -5,8 +5,10 @@ import { PiniaColada } from '@pinia/colada'
 import { createPinia, type Pinia } from 'pinia'
 import { reactive } from 'vue'
 import { useAppLayoutStore } from '@/stores/appLayoutStore'
+import { useGitWorktreeStore } from '@/stores/gitWorktreeStore'
 import { useProjectStore } from '@/stores/projectStore'
 import type { Project } from '@/types/type'
+import { gitStatus } from './source-control/testing'
 import TerminalView from './TerminalView.vue'
 
 const page = reactive({ component: 'Home', props: {} })
@@ -80,9 +82,21 @@ beforeEach(() => {
     terms.length = 0
     FakeWebSocket.instances = []
     page.component = 'Home'
-    vi.stubGlobal('fetch', vi.fn((url: string) => json(url.endsWith('/git/worktrees')
-        ? { worktrees: [worktree(ROOT, { is_main: true, is_current: true }), worktree(AGENT_WORKTREE, { agent_id: 3 })] }
-        : {})))
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+        if (url.endsWith('/git/worktrees')) {
+            return json({
+                worktrees: [
+                    worktree(ROOT, { branch: 'dev', is_main: true, is_current: true }),
+                    worktree(AGENT_WORKTREE, { branch: 'worktree-agent-3', agent_id: 3, agent_name: 'Agent 3' }),
+                ],
+            })
+        }
+        if (url.includes('/git/status')) return json(gitStatus({ branch: 'dev' }))
+        if (url.includes('/git/branches')) return json({ branches: ['dev', 'main'], default_base: 'dev' })
+        if (url.includes('/git/branch-changes')) return json({ base: 'dev', merge_base: 'base', head: 'head', ahead: 0, files: [] })
+        if (url.endsWith('/git/worktrees/changes')) return json({ changes: {} })
+        return json({})
+    }))
     vi.stubGlobal('WebSocket', FakeWebSocket)
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
 })
@@ -149,5 +163,24 @@ describe('TerminalView', () => {
         expect(FakeWebSocket.instances).toHaveLength(2)
         expect(terms).toHaveLength(1)
         expect(terms[0].reset).toHaveBeenCalled()
+    })
+
+    it('renders the worktree header only when visible and syncs selection with the git worktree store', async () => {
+        const { view, pinia } = await mountView(false)
+        expect(view.find('[data-testid="worktree-header"]').exists()).toBe(false)
+
+        await view.setProps({ visible: true })
+        await flushPromises()
+
+        expect(view.find('[data-testid="worktree-header"]').exists()).toBe(true)
+        expect(view.get('[data-testid="branch-pill"]').text()).toBe('dev')
+        expect(view.get('[data-testid="base-picker"]').text()).toBe('dev')
+
+        await view.get('[data-testid="branch-pill"]').trigger('click')
+        await view.findAll('[data-testid="worktree-option"]')[1]!.trigger('click')
+        await flushPromises()
+
+        expect(useGitWorktreeStore(pinia).selected[7]).toBe(AGENT_WORKTREE)
+        expect(view.get('[data-testid="worktree-label"]').text()).toBe('Agent 3')
     })
 })

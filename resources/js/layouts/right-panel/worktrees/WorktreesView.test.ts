@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installPinia } from '@/pages/agents/testing'
 import type { GitWorktree, GitWorktreeChanges } from '@/queries/gitQuery'
 import { useGitWorktreeStore } from '@/stores/gitWorktreeStore'
+import { useToastStore } from '@/stores/toastStore'
 import type { Project } from '@/types/type'
 import { gitStatus, gitWorktree } from '../source-control/testing'
 import WorktreesView from './WorktreesView.vue'
@@ -23,6 +24,9 @@ const fetchMock = vi.fn((url: string, init?: RequestInit) => {
         const ok = deleteReply.status < 400
         if (ok) worktrees = worktrees.filter(w => w.path !== new URL(url, 'http://app').searchParams.get('worktree'))
         return Promise.resolve({ ok, status: deleteReply.status, json: () => Promise.resolve(deleteReply.body) })
+    }
+    if (init?.method === 'POST') {
+        return Promise.resolve({ ok: false, status: 409, json: () => Promise.resolve({ detail: 'rejected: non-fast-forward' }) })
     }
     const body = path === '/status' ? gitStatus()
         : path === '/worktrees' ? { worktrees }
@@ -132,5 +136,20 @@ describe('WorktreesView', () => {
         await flushPromises()
 
         expect(dialog()!.querySelector('[role="alert"]')!.textContent).toBe('The worktree is locked by a running session')
+    })
+
+    it('renders the full worktree header controls and surfaces push errors as a toast', async () => {
+        const w = await mountView()
+
+        expect(w.find('[data-testid="worktree-header"]').exists()).toBe(true)
+        expect(w.find('[aria-label="Recent commits"]').exists()).toBe(true)
+        expect(w.find('[data-testid="refresh-source-control"]').exists()).toBe(true)
+        expect(w.get('[data-testid="base-picker"]').text()).toBe('dev')
+
+        await w.get('[aria-label="More actions"]').trigger('click')
+        await w.findAll('[role="menuitem"]').find(b => b.text() === 'Push')!.trigger('click')
+        await flushPromises()
+
+        expect(useToastStore().message).toBe('rejected: non-fast-forward')
     })
 })
