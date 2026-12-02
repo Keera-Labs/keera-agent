@@ -58,7 +58,7 @@ class TestThinkingLevelSettingsController(TestCase):
         response = await self._save({"claude": {"easy": "none", "medium": None, "hard": None}})
 
         self.assertEqual(response.status_code, 422)
-        self.assertIn("none", response.json()["error"])
+        self.assertIn("none", response.json()["message"])
         self.assertEqual(
             (await self.get(URL)).json()["complexity_thinking_levels"]["claude"], UNSET
         )

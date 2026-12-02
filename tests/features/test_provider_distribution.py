@@ -44,7 +44,7 @@ class TestProviderDistributionSettings(TestCase):
         )
 
         self.assertEqual(response.status_code, 422)
-        self.assertIn("at least one provider", response.json()["error"])
+        self.assertIn("at least one provider", response.json()["message"])
         self.assertEqual((await self.get(URL)).json()["provider_distribution"], "default")
 
     async def test_allows_empty_providers_in_default_mode(self):
@@ -59,7 +59,7 @@ class TestProviderDistributionSettings(TestCase):
         response = await self.client.patch(URL, json={"distribution_providers": ["codex", "nope"]})
 
         self.assertEqual(response.status_code, 422)
-        self.assertIn("nope", response.json()["error"])
+        self.assertIn("nope", response.json()["message"])
 
     async def test_rejects_unknown_distribution_mode(self):
         response = await self.client.patch(URL, json={"provider_distribution": "random"})
@@ -72,7 +72,7 @@ class TestProviderDistributionSettings(TestCase):
         )
 
         self.assertEqual(response.status_code, 422)
-        self.assertIn("enforcing the default provider", response.json()["error"])
+        self.assertIn("enforcing the default provider", response.json()["message"])
         self.assertFalse((await self.get(URL)).json()["enforce_default_provider"])
 
 

@@ -88,5 +88,5 @@ class TestGlobalSettingsController(TestCase):
         response = await self.client.patch(URL, json={"max_agents_per_project": 200})
         self.assertEqual(response.status_code, 422)
         body = response.json()
-        self.assertIn("error", body)
-        self.assertIn("100", body["error"])
+        self.assertIn("message", body)
+        self.assertIn("100", body["message"])

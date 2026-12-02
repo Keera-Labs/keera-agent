@@ -1,6 +1,7 @@
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
+from app.exceptions.validation_errors import field_error
 from app.models.Project import Project
 from app.models.Workspace import Workspace
 from app.requests.workspace_request import WorkspaceUpdateRequest
@@ -18,7 +19,7 @@ async def store(request: Request):
     description = (body.get("description") or "").strip() or None
 
     if not name:
-        return JSONResponse({"error": "name is required"}, status_code=422)
+        raise field_error("name", "name is required")
 
     workspace = await Workspace.create({"name": name, "description": description})
 
