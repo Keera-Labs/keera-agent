@@ -10,7 +10,7 @@ from app.services.command_workspace import CommandWorkspace
 from app.services.process import CommandError
 from app.terminal.command_runs import CommandRun, CommandRunRegistry, CommandRunSpec
 from app.terminal.websocket_terminal import WebsocketTerminal
-from app.utils.git_responses import git_error_status
+from app.utils.git_responses import git_error_status, raise_if_invalid_input
 
 
 def _runs() -> CommandRunRegistry:
@@ -40,6 +40,7 @@ async def store(body: ProjectCommandRunStoreRequest, project_id: int):
     try:
         workspace = await CommandWorkspace.resolve(project, body.worktree)
     except CommandError as e:
+        raise_if_invalid_input(e)
         return JSONResponse({"error": e.message}, status_code=git_error_status(e))
 
     spec = CommandRunSpec(project_id=project.id, label=body.command, command=body.command)

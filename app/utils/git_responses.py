@@ -22,8 +22,11 @@ def git_error_status(error: CommandError) -> int:
     return 409
 
 
-def git_error_response(error: CommandError) -> JSONResponse:
-    status = git_error_status(error)
-    if status == 422:
+def raise_if_invalid_input(error: CommandError) -> None:
+    if git_error_status(error) == 422:
         raise general_error(error.message)
-    return JSONResponse({"detail": error.message}, status_code=status)
+
+
+def git_error_response(error: CommandError) -> JSONResponse:
+    raise_if_invalid_input(error)
+    return JSONResponse({"detail": error.message}, status_code=git_error_status(error))

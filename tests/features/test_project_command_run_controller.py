@@ -75,7 +75,7 @@ class TestProjectCommandRunController(TestCase, DatabaseTransaction):
         response = await self._run_ad_hoc("pwd", str(self.repo.base / "nowhere"))
 
         response.assert_status(422)
-        self.assertIsInstance(response.json()["error"], str)
+        self.assertIsInstance(response.json()["message"], str)
 
     async def test_index_lists_finished_and_running_runs_newest_first(self):
         finished = (await self._run_ad_hoc("exit 2")).json()["data"]["id"]
