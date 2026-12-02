@@ -10,7 +10,7 @@ from app.actions.agent_status_action import (
 )
 from app.actions.terminal_write_action import TerminalWriteAction
 from app.exceptions.agent_question_conflict_error import AgentQuestionConflictError
-from app.exceptions.agent_question_invalid_answer_error import AgentQuestionInvalidAnswerError
+from app.exceptions.validation_errors import field_error
 from app.models.Agent import Agent
 from app.models.AgentQuestion import AgentQuestion
 from app.terminal.terminal import Terminal
@@ -45,7 +45,7 @@ class AgentQuestionAnswerAction:
 
     async def execute(self) -> AgentQuestion:
         if self.question.kind == "permission" and not self._permission_choice():
-            raise AgentQuestionInvalidAnswerError("Choose Allow or Deny.")
+            raise field_error("answer", "Choose Allow or Deny.")
         async with _lock_for(self.question.agent_id):
             return await self._answer_exclusively()
 

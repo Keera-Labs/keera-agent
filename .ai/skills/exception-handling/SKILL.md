@@ -12,7 +12,8 @@ Let exceptions reach the global handlers registered in `app/exceptions/handlers.
 Before adding a catch, identify what must happen differently: translation, recovery, cleanup, or handling at a boundary the global handler cannot reach. If nothing differs, omit the catch.
 
 - Missing records: use `find_or_fail()`. `ModelNotFoundException` is already mapped to a 404 `{"error": ...}` response.
-- Expected failures in a controller (validation of business state, unsupported action, upstream rejection): return `JSONResponse({"error": "<client-safe message>"}, status_code=<status>)`.
+- Validation failures: raise `field_error(field, message)` or `general_error(message)` (`app/exceptions/validation_errors.py`). `validation_failed_handler` renders them as the 422 `{message, errors}` body, so do not return a 422 `JSONResponse` yourself.
+- Other expected failures in a controller (validation of business state, unsupported action, upstream rejection): return `JSONResponse({"error": "<client-safe message>"}, status_code=<status>)`.
 - New exception types that need a status: add a handler in `app/exceptions/handlers.py` and register it in `register_exception_handlers`.
 - Do not hand-build error dictionaries inside services or actions. Raise a typed exception; let the controller or handler render it.
 

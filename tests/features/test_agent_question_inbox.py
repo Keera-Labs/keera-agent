@@ -447,7 +447,10 @@ class TestAgentQuestionInbox(TestCase, DatabaseTransaction):
         response = await self._answer(item["id"], {"text": "go ahead"})
 
         response.assert_status(422)
-        self.assertEqual(response.json()["error"], "Choose Allow or Deny.")
+        self.assertEqual(
+            response.json(),
+            {"message": "Choose Allow or Deny.", "errors": {"answer": ["Choose Allow or Deny."]}},
+        )
         self.assertEqual(self.terminal.writes, [])
         self.assertEqual((await AgentQuestion.find(item["id"])).status, "pending")
 

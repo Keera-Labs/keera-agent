@@ -1,2 +1,0 @@
-class AgentQuestionInvalidAnswerError(Exception):
-    pass

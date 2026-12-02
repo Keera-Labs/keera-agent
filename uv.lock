@@ -333,7 +333,7 @@ wheels = [
 
 [[package]]
 name = "fastapi-startkit"
-version = "0.75.2"
+version = "0.78.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "cleo" },
@@ -345,9 +345,9 @@ dependencies = [
     { name = "requests" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/82/64/568547fe3ed9caa69a9a3e4a2e9fd9038f585428f7232a35a5d633a920c8/fastapi_startkit-0.75.2.tar.gz", hash = "sha256:68db3d96d237456067188400f1a9f2f35720a7979da177e9d2d9607b5eb00b8d", size = 296516, upload-time = "2026-11-10T03:59:24.565Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/a9/83/56fee021bfab6ded956d32be78a9cb76cdd44125222935773ed2380e7959/fastapi_startkit-0.78.1.tar.gz", hash = "sha256:3cb028cee4bc620f3163294cd8bf01480dbbeb6d4ffb46e83e919f5d9a7200c6", size = 315714, upload-time = "2026-11-29T20:16:28.793Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/4d/13/d6951525784343bdef58679f6b79d896803825c2809f7739d8a3f5459f6d/fastapi_startkit-0.75.2-py3-none-any.whl", hash = "sha256:7280f0277c8d28cdae411b0a94f8f48d98909e42800d03cf8ed5e8d97f1ab41a", size = 479255, upload-time = "2026-11-10T03:59:23.091Z" },
+    { url = "https://files.pythonhosted.org/packages/b4/a8/ad370e4d799dc764f086c00166067e748a3fef4fb283b80c36f2690f9da3/fastapi_startkit-0.78.1-py3-none-any.whl", hash = "sha256:7a18c7aa717d67a38aab1da9b0656f6a7369f6bacce9acc988d4ea32e1f53082", size = 511438, upload-time = "2026-11-29T20:16:27.537Z" },
 ]
 
 [package.optional-dependencies]
@@ -588,7 +588,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "fastapi-startkit", extras = ["database", "fastapi", "sqlite", "vite"], specifier = ">=0.75.2" },
+    { name = "fastapi-startkit", extras = ["database", "fastapi", "sqlite", "vite"], specifier = ">=0.78.1" },
     { name = "playwright", specifier = ">=1.60.0" },
 ]
 
