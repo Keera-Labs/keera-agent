@@ -6,7 +6,7 @@ import os
 from typing import Literal, Optional, Union
 
 from fastapi_startkit.mcp import Response, Tool
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 from app.actions.agent_health_action import (
     agent_health,
@@ -17,6 +17,7 @@ from app.actions.agent_health_action import (
 from app.actions.command_run_start_action import start_command_run
 from app.application.api.tasks.requests.task_request import TaskReviewFields
 from app.constant.agent_types import DEFAULT_AGENT_TYPE, AgentType
+from app.constant.command_kind import CommandKind
 from app.constant.task_status import TERMINAL_STATUSES, TaskStatus, canonical_status
 from app.domain.tasks.actions.task_delete_action import TaskDeleteAction
 from app.domain.tasks.actions.task_merge_action import TaskMergeAction
@@ -32,6 +33,7 @@ from app.models.Project import Project
 from app.models.Task import REVIEW_FIELDS, Task
 from app.models.TaskDependency import TaskDependency
 from app.models.TaskEvent import TaskEvent
+from app.requests.command_request import CommandUpdateRequest
 from app.services.command_workspace import CommandWorkspace
 from app.services.process import CommandError
 from app.services.pull_request_head import merged_pull_request_head
@@ -1281,6 +1283,87 @@ class RunCommandTool(Tool):
         )
 
 
+COMMAND_UPDATE_FIELDS = ("label", "command", "description", "category", "shortcut", "kind")
+
+
+def _format_validation_error(exc: ValidationError) -> str:
+    parts = []
+    for err in exc.errors():
+        loc = ".".join(str(segment) for segment in err.get("loc", ()))
+        msg = err.get("msg", "Invalid value")
+        parts.append(f"{loc}: {msg}" if loc else msg)
+    return "; ".join(parts)
+
+
+class UpdateCommandInput(CommandUpdateRequest):
+    project_path: str = Field(
+        min_length=1,
+        description="Absolute path of the project (use the current working directory).",
+    )
+    command_id: int = Field(
+        ge=1,
+        description="The numeric ID of the command to update (see list_commands).",
+    )
+
+
+class UpdateCommandTool(Tool):
+    name = "update_command"
+    description = (
+        "Update an existing saved project command (see list_commands). "
+        "Pass command_id and project_path along with one or more fields to update "
+        "(label, command, description, category, shortcut, kind). "
+        "Returns the updated command as JSON."
+    )
+
+    def schema(self):
+        return UpdateCommandInput
+
+    async def handle(self, arguments: dict) -> Response:
+        try:
+            payload = UpdateCommandInput.model_validate(arguments)
+        except ValidationError as exc:
+            return Response.text(f"Error: {_format_validation_error(exc)}")
+
+        changes = {
+            field: value
+            for field, value in payload.model_dump(exclude_unset=True).items()
+            if field in COMMAND_UPDATE_FIELDS and value is not None
+        }
+        if not changes:
+            fields = ", ".join(COMMAND_UPDATE_FIELDS)
+            return Response.text(f"Error: provide at least one field to update ({fields}).")
+
+        project = await _project_by_path(payload.project_path)
+        if not project:
+            return Response.text(f"Error: no Keera project found at path '{payload.project_path}'")
+
+        command = await (
+            Command.where("project_id", project.id).where("id", payload.command_id).first()
+        )
+        if command is None:
+            return Response.text(
+                f"Error: no command #{payload.command_id} in project '{project.name}'. "
+                "Use list_commands to see available commands."
+            )
+
+        await command.update(changes)
+        return Response.text(
+            json.dumps(
+                {
+                    "id": command.id,
+                    "project_id": command.project_id,
+                    "label": command.label,
+                    "command": command.command,
+                    "description": command.description or "",
+                    "category": command.category or "General",
+                    "shortcut": command.shortcut or "",
+                    "kind": command.kind or CommandKind.RUN.value,
+                },
+                indent=2,
+            )
+        )
+
+
 # ── tool list ─────────────────────────────────────────────────────────────────
 
 KEERA_TOOLS = [
@@ -1302,4 +1385,5 @@ KEERA_TOOLS = [
     HeartbeatTool,
     ListCommandsTool,
     RunCommandTool,
+    UpdateCommandTool,
 ]

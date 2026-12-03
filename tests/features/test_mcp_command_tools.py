@@ -54,13 +54,17 @@ class TestMcpCommandTools(TestCase, DatabaseTransaction):
         result = await self._rpc("tools/call", {"name": name, "arguments": arguments}, headers)
         return result["content"][0]["text"]
 
-    async def test_tools_list_exposes_both_tools_with_project_path_required(self):
+    async def test_tools_list_exposes_command_tools_with_expected_schemas(self):
         tools = {tool["name"]: tool for tool in (await self._rpc("tools/list"))["tools"]}
 
         self.assertIn("project_path", tools["list_commands"]["inputSchema"]["required"])
         run_schema = tools["run_command"]["inputSchema"]
         self.assertEqual(set(run_schema["required"]), {"project_path", "command"})
         self.assertIn("actor_agent_id", run_schema["properties"])
+        update_schema = tools["update_command"]["inputSchema"]
+        self.assertEqual(set(update_schema["required"]), {"project_path", "command_id"})
+        for field in ("label", "command", "description", "category", "shortcut", "kind"):
+            self.assertIn(field, update_schema["properties"])
 
     async def test_list_commands_returns_an_empty_list_without_commands(self):
         text = await self._call("list_commands", {"project_path": self.project.path})
@@ -241,3 +245,196 @@ class TestMcpCommandTools(TestCase, DatabaseTransaction):
 
         self.assertIn("Error: could not identify the calling agent", text)
         self.assertEqual(self.registry.for_project(self.project.id), [])
+
+    async def test_update_command_updates_all_supported_fields_and_persists(self):
+        command = await self._command("Build", "npm run build")
+
+        text = await self._call(
+            "update_command",
+            {
+                "project_path": self.project.path,
+                "command_id": command.id,
+                "label": "  Build Prod  ",
+                "command": "  npm run build:prod  ",
+                "description": "  Compile production bundle  ",
+                "category": "  Release  ",
+                "shortcut": "  Cmd+Shift+B  ",
+                "kind": "setup",
+            },
+        )
+
+        payload = json.loads(text)
+        self.assertEqual(
+            payload,
+            {
+                "id": command.id,
+                "project_id": self.project.id,
+                "label": "Build Prod",
+                "command": "npm run build:prod",
+                "description": "Compile production bundle",
+                "category": "Release",
+                "shortcut": "Cmd+Shift+B",
+                "kind": "setup",
+            },
+        )
+        stored = await Command.find(command.id)
+        self.assertEqual(stored.label, "Build Prod")
+        self.assertEqual(stored.command, "npm run build:prod")
+        self.assertEqual(stored.description, "Compile production bundle")
+        self.assertEqual(stored.category, "Release")
+        self.assertEqual(stored.shortcut, "Cmd+Shift+B")
+        self.assertEqual(stored.kind, "setup")
+
+    async def test_update_command_changes_only_the_provided_fields(self):
+        command = await Command.create(
+            {
+                "project_id": self.project.id,
+                "label": "Dev",
+                "command": "npm run dev",
+                "description": "Start dev server",
+                "category": "Local",
+                "shortcut": "Cmd+D",
+                "kind": "run",
+            }
+        )
+        self.commands.append(command)
+
+        text = await self._call(
+            "update_command",
+            {
+                "project_path": self.project.path,
+                "command_id": command.id,
+                "label": "Dev Server",
+                "kind": "setup",
+            },
+        )
+
+        payload = json.loads(text)
+        self.assertEqual(payload["label"], "Dev Server")
+        self.assertEqual(payload["kind"], "setup")
+        self.assertEqual(payload["command"], "npm run dev")
+        self.assertEqual(payload["description"], "Start dev server")
+        self.assertEqual(payload["category"], "Local")
+        self.assertEqual(payload["shortcut"], "Cmd+D")
+        stored = await Command.find(command.id)
+        self.assertEqual(stored.label, "Dev Server")
+        self.assertEqual(stored.kind, "setup")
+        self.assertEqual(stored.command, "npm run dev")
+        self.assertEqual(stored.description, "Start dev server")
+
+    async def test_update_command_preserves_multi_line_script_and_allows_clearing_optional_text(
+        self,
+    ):
+        command = await Command.create(
+            {
+                "project_id": self.project.id,
+                "label": "Script",
+                "command": "echo hi",
+                "description": "Old description",
+                "shortcut": "Cmd+K",
+            }
+        )
+        self.commands.append(command)
+        script = "set -e\necho 'hello'\n\tprintf '%s\\n' \"$HOME\""
+
+        text = await self._call(
+            "update_command",
+            {
+                "project_path": self.project.path,
+                "command_id": command.id,
+                "command": f"\n  {script}\n\n",
+                "description": "",
+                "shortcut": "",
+            },
+        )
+
+        payload = json.loads(text)
+        self.assertEqual(payload["command"], script)
+        self.assertEqual(payload["description"], "")
+        self.assertEqual(payload["shortcut"], "")
+        stored = await Command.find(command.id)
+        self.assertEqual(stored.command, script)
+        self.assertEqual(stored.description, "")
+        self.assertEqual(stored.shortcut, "")
+
+    async def test_update_command_rejects_a_nonexistent_command(self):
+        text = await self._call(
+            "update_command",
+            {"project_path": self.project.path, "command_id": 987654, "label": "Missing"},
+        )
+
+        self.assertIn("Error: no command #987654", text)
+
+    async def test_update_command_rejects_a_command_of_another_project(self):
+        other = await ProjectFactory.new().create()
+        foreign = await Command.create(
+            {"project_id": other.id, "label": "Foreign", "command": "pwd"}
+        )
+        self.commands.append(foreign)
+
+        text = await self._call(
+            "update_command",
+            {"project_path": self.project.path, "command_id": foreign.id, "label": "Hijacked"},
+        )
+
+        self.assertIn(f"Error: no command #{foreign.id}", text)
+        self.assertEqual((await Command.find(foreign.id)).label, "Foreign")
+
+    async def test_update_command_rejects_an_unknown_project(self):
+        command = await self._command("Build", "npm run build")
+
+        text = await self._call(
+            "update_command",
+            {"project_path": "/nowhere/at/all", "command_id": command.id, "label": "New"},
+        )
+
+        self.assertIn("Error: no Keera project found", text)
+        self.assertEqual((await Command.find(command.id)).label, "Build")
+
+    async def test_update_command_rejects_invalid_inputs_without_modifying_the_command(self):
+        command = await self._command("Build", "npm run build")
+
+        cases = [
+            ({"project_path": self.project.path, "command_id": command.id, "label": ""}, "label"),
+            (
+                {"project_path": self.project.path, "command_id": command.id, "label": "   "},
+                "label",
+            ),
+            (
+                {"project_path": self.project.path, "command_id": command.id, "command": ""},
+                "command",
+            ),
+            (
+                {"project_path": self.project.path, "command_id": command.id, "command": "\n \t"},
+                "command",
+            ),
+            (
+                {"project_path": self.project.path, "command_id": command.id, "kind": "deploy"},
+                "kind",
+            ),
+            ({"project_path": self.project.path, "command_id": 0, "label": "New"}, "command_id"),
+            (
+                {"project_path": self.project.path, "command_id": "abc", "label": "New"},
+                "command_id",
+            ),
+            ({"project_path": self.project.path, "label": "New"}, "command_id"),
+            ({"project_path": "   ", "command_id": command.id, "label": "New"}, "project_path"),
+            (
+                {"project_path": self.project.path, "command_id": command.id},
+                "at least one field",
+            ),
+            (
+                {"project_path": self.project.path, "command_id": command.id, "label": None},
+                "at least one field",
+            ),
+        ]
+
+        for arguments, expected in cases:
+            with self.subTest(arguments=arguments):
+                text = await self._call("update_command", arguments)
+                self.assertTrue(text.startswith("Error: "), text)
+                self.assertIn(expected, text)
+
+        stored = await Command.find(command.id)
+        self.assertEqual(stored.label, "Build")
+        self.assertEqual(stored.command, "npm run build")
