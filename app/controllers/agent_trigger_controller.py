@@ -184,7 +184,7 @@ def _set_aside_unregistered_directory(path: str) -> None:
     if os.path.isdir(path) and not os.listdir(path):
         os.rmdir(path)
         return
-    os.rename(path, f"{path}.stale-{int(time.time())}")
+    os.rename(path, f"{path}.stale-{uuid.uuid4().hex}")
 
 
 def discover_worktree_path(cwd: str, branch_name: str) -> str | None:

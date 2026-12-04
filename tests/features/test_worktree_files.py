@@ -338,3 +338,14 @@ class TestEnsureAgentWorktree(unittest.TestCase):
         ensure_agent_worktree(self.codex(), self.cwd)
 
         self.assertTrue((self.worktree / "README.md").exists())
+
+    def test_repeated_set_aside_in_the_same_second_does_not_collide(self):
+        with mock.patch("time.time", return_value=1.0), mock.patch("time.time_ns", return_value=1):
+            for name in ("first.txt", "second.txt"):
+                self.worktree.mkdir(parents=True, exist_ok=True)
+                (self.worktree / name).write_text(name)
+                ensure_agent_worktree(self.codex(), self.cwd)
+                shutil.rmtree(self.worktree)
+                self.repo.git("worktree", "prune")
+
+        self.assertEqual(len(list(self.worktree.parent.glob("agent-5.stale-*"))), 2)
