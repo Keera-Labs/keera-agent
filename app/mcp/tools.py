@@ -6,7 +6,8 @@ import os
 from typing import Literal, Optional, Union
 
 from fastapi_startkit.mcp import Response, Tool
-from pydantic import BaseModel, Field, ValidationError
+from fastapi_startkit.validation import FormRequest
+from pydantic import BaseModel, Field
 
 from app.actions.agent_health_action import (
     agent_health,
@@ -1286,16 +1287,7 @@ class RunCommandTool(Tool):
 COMMAND_UPDATE_FIELDS = ("label", "command", "description", "category", "shortcut", "kind")
 
 
-def _format_validation_error(exc: ValidationError) -> str:
-    parts = []
-    for err in exc.errors():
-        loc = ".".join(str(segment) for segment in err.get("loc", ()))
-        msg = err.get("msg", "Invalid value")
-        parts.append(f"{loc}: {msg}" if loc else msg)
-    return "; ".join(parts)
-
-
-class UpdateCommandInput(CommandUpdateRequest):
+class UpdateCommandInput(CommandUpdateRequest, FormRequest):
     project_path: str = Field(
         min_length=1,
         description="Absolute path of the project (use the current working directory).",
@@ -1304,6 +1296,14 @@ class UpdateCommandInput(CommandUpdateRequest):
         ge=1,
         description="The numeric ID of the command to update (see list_commands).",
     )
+
+    @classmethod
+    def after(cls, validator) -> None:
+        if validator.fails():
+            return
+        if not any(validator.data.get(field) is not None for field in COMMAND_UPDATE_FIELDS):
+            fields = ", ".join(COMMAND_UPDATE_FIELDS)
+            validator.errors.add("fields", f"Provide at least one field to update ({fields}).")
 
 
 class UpdateCommandTool(Tool):
@@ -1319,33 +1319,26 @@ class UpdateCommandTool(Tool):
         return UpdateCommandInput
 
     async def handle(self, arguments: dict) -> Response:
-        try:
-            payload = UpdateCommandInput.model_validate(arguments)
-        except ValidationError as exc:
-            return Response.text(f"Error: {_format_validation_error(exc)}")
-
-        changes = {
-            field: value
-            for field, value in payload.model_dump(exclude_unset=True).items()
-            if field in COMMAND_UPDATE_FIELDS and value is not None
-        }
-        if not changes:
-            fields = ", ".join(COMMAND_UPDATE_FIELDS)
-            return Response.text(f"Error: provide at least one field to update ({fields}).")
-
-        project = await _project_by_path(payload.project_path)
+        project = await _project_by_path(arguments["project_path"])
         if not project:
-            return Response.text(f"Error: no Keera project found at path '{payload.project_path}'")
+            return Response.text(
+                f"Error: no Keera project found at path '{arguments['project_path']}'"
+            )
 
         command = await (
-            Command.where("project_id", project.id).where("id", payload.command_id).first()
+            Command.where("project_id", project.id).where("id", arguments["command_id"]).first()
         )
         if command is None:
             return Response.text(
-                f"Error: no command #{payload.command_id} in project '{project.name}'. "
+                f"Error: no command #{arguments['command_id']} in project '{project.name}'. "
                 "Use list_commands to see available commands."
             )
 
+        changes = {
+            field: value
+            for field, value in arguments.items()
+            if field in COMMAND_UPDATE_FIELDS and value is not None
+        }
         await command.update(changes)
         return Response.text(
             json.dumps(

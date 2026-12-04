@@ -54,6 +54,20 @@ class TestMcpCommandTools(TestCase, DatabaseTransaction):
         result = await self._rpc("tools/call", {"name": name, "arguments": arguments}, headers)
         return result["content"][0]["text"]
 
+    async def _call_error(self, name: str, arguments: dict, headers: dict | None = None) -> dict:
+        response = await self.post(
+            "/mcp",
+            json={
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "tools/call",
+                "params": {"name": name, "arguments": arguments},
+            },
+            headers=headers or {},
+        )
+        response.assert_ok()
+        return response.json()["error"]
+
     async def test_tools_list_exposes_command_tools_with_expected_schemas(self):
         tools = {tool["name"]: tool for tool in (await self._rpc("tools/list"))["tools"]}
 
@@ -421,19 +435,19 @@ class TestMcpCommandTools(TestCase, DatabaseTransaction):
             ({"project_path": "   ", "command_id": command.id, "label": "New"}, "project_path"),
             (
                 {"project_path": self.project.path, "command_id": command.id},
-                "at least one field",
+                "fields",
             ),
             (
                 {"project_path": self.project.path, "command_id": command.id, "label": None},
-                "at least one field",
+                "fields",
             ),
         ]
 
-        for arguments, expected in cases:
+        for arguments, expected_field in cases:
             with self.subTest(arguments=arguments):
-                text = await self._call("update_command", arguments)
-                self.assertTrue(text.startswith("Error: "), text)
-                self.assertIn(expected, text)
+                error = await self._call_error("update_command", arguments)
+                self.assertEqual(error["code"], -32000)
+                self.assertIn(expected_field, error["data"])
 
         stored = await Command.find(command.id)
         self.assertEqual(stored.label, "Build")
