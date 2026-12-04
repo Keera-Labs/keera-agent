@@ -135,9 +135,14 @@ def _create_agent_worktree(agent, cwd: str) -> str:
     worktree_name = f"agent-{agent.id}"
     worktree_path = os.path.join(cwd, ".claude", "worktrees", worktree_name)
     branch_name = f"worktree-{worktree_name}"
+    subprocess.run(["git", "worktree", "prune"], capture_output=True, cwd=cwd)
+    registered = _registered_worktree_paths(cwd)
+    if os.path.realpath(worktree_path) in registered and os.path.isdir(worktree_path):
+        return worktree_path
     existing_path = discover_worktree_path(cwd, branch_name)
     if existing_path:
         return existing_path
+    _set_aside_unregistered_directory(worktree_path)
 
     branch = subprocess.run(
         ["git", "branch", "--list", branch_name],
@@ -155,6 +160,31 @@ def _create_agent_worktree(agent, cwd: str) -> str:
     if result.returncode != 0:
         raise RuntimeError(result.stderr.strip() or "Failed to create agent worktree")
     return worktree_path
+
+
+def _registered_worktree_paths(cwd: str) -> set[str]:
+    result = subprocess.run(
+        ["git", "worktree", "list", "--porcelain"],
+        capture_output=True,
+        text=True,
+        cwd=cwd,
+    )
+    if result.returncode != 0:
+        return set()
+    return {
+        os.path.realpath(line[len("worktree ") :].strip())
+        for line in result.stdout.splitlines()
+        if line.startswith("worktree ")
+    }
+
+
+def _set_aside_unregistered_directory(path: str) -> None:
+    if not os.path.lexists(path):
+        return
+    if os.path.isdir(path) and not os.listdir(path):
+        os.rmdir(path)
+        return
+    os.rename(path, f"{path}.stale-{uuid.uuid4().hex}")
 
 
 def discover_worktree_path(cwd: str, branch_name: str) -> str | None:
