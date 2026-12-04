@@ -1,4 +1,5 @@
 import os
+import shutil
 import unittest
 from types import SimpleNamespace
 from unittest import mock
@@ -256,3 +257,84 @@ class TestEnsureAgentWorktree(unittest.TestCase):
         ):
             with self.assertRaises(RuntimeError):
                 ensure_agent_worktree(self.agent(provider="codex"), self.cwd, [".env"])
+
+    def codex(self):
+        return self.agent(provider="codex")
+
+    def test_fresh_spawn_creates_worktree_on_default_branch(self):
+        cwd = ensure_agent_worktree(self.codex(), self.cwd)
+
+        self.assertEqual(os.path.realpath(cwd), os.path.realpath(self.worktree))
+        self.assertEqual(
+            self.repo.git("branch", "--show-current", cwd=self.worktree).strip(),
+            "worktree-agent-5",
+        )
+
+    def test_valid_worktree_is_reused_with_uncommitted_work(self):
+        ensure_agent_worktree(self.codex(), self.cwd)
+        (self.worktree / "wip.txt").write_text("uncommitted")
+
+        cwd = ensure_agent_worktree(self.codex(), self.cwd)
+
+        self.assertEqual(os.path.realpath(cwd), os.path.realpath(self.worktree))
+        self.assertEqual((self.worktree / "wip.txt").read_text(), "uncommitted")
+
+    def test_valid_worktree_on_another_branch_is_reused(self):
+        ensure_agent_worktree(self.codex(), self.cwd)
+        self.repo.git("checkout", "-q", "-b", "task/feature", cwd=self.worktree)
+
+        cwd = ensure_agent_worktree(self.codex(), self.cwd)
+
+        self.assertEqual(os.path.realpath(cwd), os.path.realpath(self.worktree))
+        self.assertEqual(
+            self.repo.git("branch", "--show-current", cwd=self.worktree).strip(), "task/feature"
+        )
+
+    def test_unregistered_directory_is_set_aside_and_recreated(self):
+        self.worktree.mkdir(parents=True)
+        (self.worktree / "orphan.txt").write_text("orphan")
+
+        cwd = ensure_agent_worktree(self.codex(), self.cwd)
+
+        self.assertEqual(os.path.realpath(cwd), os.path.realpath(self.worktree))
+        self.assertTrue((self.worktree / "README.md").exists())
+        self.assertFalse((self.worktree / "orphan.txt").exists())
+        saved = list(self.worktree.parent.glob("agent-5.stale-*/orphan.txt"))
+        self.assertEqual(len(saved), 1)
+
+    def test_empty_leftover_directory_is_replaced(self):
+        self.worktree.mkdir(parents=True)
+
+        ensure_agent_worktree(self.codex(), self.cwd)
+
+        self.assertTrue((self.worktree / "README.md").exists())
+        self.assertEqual(list(self.worktree.parent.glob("agent-5.stale-*")), [])
+
+    def test_registration_without_directory_is_pruned_and_recreated(self):
+        ensure_agent_worktree(self.codex(), self.cwd)
+        shutil.rmtree(self.worktree)
+
+        cwd = ensure_agent_worktree(self.codex(), self.cwd)
+
+        self.assertEqual(os.path.realpath(cwd), os.path.realpath(self.worktree))
+        self.assertTrue((self.worktree / "README.md").exists())
+
+    def test_existing_branch_without_worktree_is_checked_out(self):
+        self.repo.git("branch", "worktree-agent-5")
+
+        cwd = ensure_agent_worktree(self.codex(), self.cwd)
+
+        self.assertEqual(os.path.realpath(cwd), os.path.realpath(self.worktree))
+        self.assertEqual(
+            self.repo.git("branch", "--show-current", cwd=self.worktree).strip(),
+            "worktree-agent-5",
+        )
+
+    def test_existing_branch_and_stale_directory_together(self):
+        self.repo.git("branch", "worktree-agent-5")
+        self.worktree.mkdir(parents=True)
+        (self.worktree / "orphan.txt").write_text("orphan")
+
+        ensure_agent_worktree(self.codex(), self.cwd)
+
+        self.assertTrue((self.worktree / "README.md").exists())
