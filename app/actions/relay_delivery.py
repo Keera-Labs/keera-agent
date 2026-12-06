@@ -18,6 +18,14 @@ async def claim_relay_message(msg_id: int) -> bool:
     return claimed > 0
 
 
+async def unclaim_relay_message(msg_id: int) -> None:
+    await (
+        AgentRelayMessage.where("id", msg_id)
+        .where("status", "delivered")
+        .update({"status": "pending"})
+    )
+
+
 async def deliver_pending_relay_messages(agent_id: int) -> int:
     """Send an agent's queued relay messages into its CLI once it is ready.
 
@@ -27,7 +35,7 @@ async def deliver_pending_relay_messages(agent_id: int) -> int:
     agent = await Agent.find(agent_id)
     session_id = agent.session_id if agent else None
     terminal = TerminalWriteAction.prepare(session_id, "").resolve_terminal()
-    if not terminal or not is_cli_ready(session_id):
+    if not terminal or not is_cli_ready(session_id) or terminal.user_is_typing:
         return 0
 
     pending = (
@@ -38,11 +46,15 @@ async def deliver_pending_relay_messages(agent_id: int) -> int:
     )
     delivered = 0
     for msg in pending:
-        # Claimed before the (slow) send, so a concurrent flush skips it.
+        if terminal.user_is_typing:
+            break
         if not await claim_relay_message(msg.id):
             continue
         from_agent = await Agent.find(msg.from_agent_id)
         sender_name = from_agent.name if from_agent else f"Agent #{msg.from_agent_id}"
-        await terminal.send(relay_text(sender_name, msg.content))
+        sent = await terminal.send_if_idle(relay_text(sender_name, msg.content))
+        if not sent:
+            await unclaim_relay_message(msg.id)
+            break
         delivered += 1
     return delivered

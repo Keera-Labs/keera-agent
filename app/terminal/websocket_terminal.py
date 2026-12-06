@@ -130,11 +130,10 @@ class WebsocketTerminal:
                         elif isinstance(parsed, dict) and parsed.get("type") == "replay_done":
                             self._replay_deadline = None
                         else:
-                            # Text = raw keyboard from term.onData → no modification
-                            await self._terminal.write(text.encode())
+                            await self._terminal.write_user_input(text.encode())
                     except (json.JSONDecodeError, ValueError):
                         if not self._is_replay_response(text):
-                            await self._terminal.write(text.encode())
+                            await self._terminal.write_user_input(text.encode())
             except (WebSocketDisconnect, Exception):
                 break
         self._stopped.set()

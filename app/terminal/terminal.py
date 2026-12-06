@@ -11,9 +11,11 @@ import subprocess
 import termios
 import threading
 import time
+from collections.abc import Awaitable, Callable
 
 from app.actions.claude_hook_action import AGENT_ID_ENV
 from app.terminal.terminal_queries import PARTIAL_SEQUENCE, strip_queries
+from app.terminal.user_input_tracker import UserInputTracker
 
 OH_MY_ZSH_DISABLE_ENV = {
     "DISABLE_AUTO_UPDATE": "true",
@@ -234,6 +236,7 @@ class Terminal:
     redraw_nudge = 0.2
     # Raw output kept for replay into a client that attaches to a running PTY.
     history_limit = 256 * 1024
+    user_input_settle = 0.3
 
     def __init__(
         self,
@@ -274,6 +277,16 @@ class Terminal:
         self._reader: tuple[asyncio.AbstractEventLoop, int] | None = None
         # (cols, rows) of each client currently showing this terminal on screen.
         self._client_sizes: dict[object, tuple[int, int]] = {}
+        self._user_input = UserInputTracker()
+        self._on_user_input_idle: Callable[[], Awaitable[None]] | None = None
+        self._idle_flush_task: asyncio.Task | None = None
+
+    @property
+    def user_is_typing(self) -> bool:
+        return self._user_input.is_typing
+
+    def set_on_user_input_idle(self, callback: Callable[[], Awaitable[None]] | None) -> None:
+        self._on_user_input_idle = callback
 
     @property
     def agent_id(self) -> str | None:
@@ -349,6 +362,7 @@ class Terminal:
 
     def stop(self) -> None:
         """Blocking teardown (can take seconds); on the event loop use aclose()."""
+        self._cancel_idle_flush()
         self._stop_reading()
         _shutdown(*self._detach(), self.stop_grace)
 
@@ -356,10 +370,41 @@ class Terminal:
         # Detach on the loop thread so writers and readers see a stopped terminal at
         # once, then do the slow signalling and reaping off the loop. The reader goes
         # first so the fd is never closed while still registered with the loop.
+        self._cancel_idle_flush()
         self._stop_reading()
         proc, master_fd = self._detach()
         if proc is not None or master_fd is not None:
             await asyncio.to_thread(_shutdown, proc, master_fd, self.stop_grace)
+
+    async def write_user_input(self, data: bytes) -> None:
+        if self.master_fd is None or not data:
+            return
+        was_typing = self._user_input.is_typing
+        is_typing = self._user_input.feed(data)
+        if is_typing:
+            self._cancel_idle_flush()
+        async with self._send_lock:
+            await self.write(data)
+        if was_typing and not self._user_input.is_typing:
+            self._schedule_idle_flush()
+
+    def _cancel_idle_flush(self) -> None:
+        task, self._idle_flush_task = self._idle_flush_task, None
+        if task is not None and not task.done():
+            task.cancel()
+
+    def _schedule_idle_flush(self) -> None:
+        if self._on_user_input_idle is None:
+            return
+        self._cancel_idle_flush()
+        self._idle_flush_task = asyncio.create_task(self._flush_after_settle())
+
+    async def _flush_after_settle(self) -> None:
+        if self.user_input_settle > 0:
+            await asyncio.sleep(self.user_input_settle)
+        if self._user_input.is_typing or self._on_user_input_idle is None or self.master_fd is None:
+            return
+        await self._on_user_input_idle()
 
     async def write(self, data: bytes) -> None:
         if self.master_fd is None or not data:
@@ -468,13 +513,25 @@ class Terminal:
         same read the CR is swallowed as part of the paste — the message then
         sits unsubmitted in the input box until the next message's Enter.
         """
-        body = paste_safe(message).rstrip("\n").encode()
         async with self._send_lock:
-            if body:
-                seen = self._output_seq
-                await self.write(PASTE_START + body + PASTE_END)
-                await self._wait_for_echo(seen)
-            await self.write(b"\r")
+            await self._send_locked(message)
+
+    async def send_if_idle(self, message: str) -> bool:
+        if self.user_is_typing:
+            return False
+        async with self._send_lock:
+            if self.user_is_typing:
+                return False
+            await self._send_locked(message)
+            return True
+
+    async def _send_locked(self, message: str) -> None:
+        body = paste_safe(message).rstrip("\n").encode()
+        if body:
+            seen = self._output_seq
+            await self.write(PASTE_START + body + PASTE_END)
+            await self._wait_for_echo(seen)
+        await self.write(b"\r")
 
     async def _wait_for_echo(self, seen: int) -> None:
         loop = asyncio.get_running_loop()

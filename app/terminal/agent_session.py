@@ -5,6 +5,7 @@ from collections.abc import Awaitable, Callable
 from fastapi import WebSocket
 from fastapi_startkit.application import app
 
+from app.actions.relay_delivery import deliver_pending_relay_messages
 from app.models.Agent import Agent
 from app.terminal.cli_supervisor import restart_cli
 from app.terminal.readiness import claude_ready
@@ -49,10 +50,17 @@ async def _run_owner(agent_id, session_id, terminal, on_output, auto_send) -> No
         )
 
 
+async def _flush_pending_relay(agent_id: int) -> None:
+    await deliver_pending_relay_messages(agent_id)
+
+
 async def attach_client(
     websocket: WebSocket, session_id: str, terminal: Terminal, cwd: str
 ) -> None:
     connections = app().make("connections")
+    if terminal.agent_id and terminal.agent_id.isdigit():
+        agent_id = int(terminal.agent_id)
+        terminal.set_on_user_input_idle(lambda: _flush_pending_relay(agent_id))
     bridge = WebsocketTerminal(
         websocket,
         terminal,

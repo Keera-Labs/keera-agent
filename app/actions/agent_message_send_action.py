@@ -1,7 +1,7 @@
 import asyncio
 import os
 
-from app.actions.relay_delivery import claim_relay_message, relay_text
+from app.actions.relay_delivery import claim_relay_message, relay_text, unclaim_relay_message
 from app.actions.terminal_write_action import TerminalWriteAction
 from app.models.Agent import Agent
 from app.models.AgentRelayMessage import AgentRelayMessage
@@ -36,12 +36,13 @@ class AgentMessageSendAction:
         terminal = TerminalWriteAction.prepare(self.to_agent.session_id, text).resolve_terminal()
 
         if terminal:
-            if not is_cli_ready(self.to_agent.session_id):
-                # Still booting: leave it pending; the spawn path flushes it once ready.
+            if not is_cli_ready(self.to_agent.session_id) or terminal.user_is_typing:
                 return msg.id, False
-            # A flush that started meanwhile may already have delivered it.
             if await claim_relay_message(msg.id):
-                await terminal.send(text)
+                sent = await terminal.send_if_idle(text)
+                if not sent:
+                    await unclaim_relay_message(msg.id)
+                    return msg.id, False
             return msg.id, True
 
         # Receivers idle — spawn headlessly with the message as its initial task

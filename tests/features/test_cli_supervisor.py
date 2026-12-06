@@ -79,7 +79,13 @@ class TestCliSupervisor(TestCase, DatabaseTransaction):
 
         self.terminal.wait_for_cli_ready = AsyncMock(return_value=True)
         self.sent: list[str] = []
-        self.terminal.send = AsyncMock(side_effect=self.sent.append)
+
+        async def record_send(message: str) -> bool:
+            self.sent.append(message)
+            return True
+
+        self.terminal.send = AsyncMock(side_effect=record_send)
+        self.terminal.send_if_idle = AsyncMock(side_effect=record_send)
         self.launches: list[int] = []
         self.relaunch_cmd = "sleep 30"
 
