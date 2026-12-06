@@ -364,3 +364,22 @@ class TestCliSupervisor(TestCase, DatabaseTransaction):
         # The shell echoes the typed line; only the printf running may produce the marker.
         line = with_exit_marker("claude --continue", "0123456789abcdef").encode()
         self.assertIsNone(_EXIT_OSC.search(line))
+
+    async def test_restart_resets_stuck_user_typing_and_delivers_pending_messages(self):
+        await self._run_fake_cli()
+        await self.terminal.write_user_input(b"stuck draft")
+        self.assertTrue(self.terminal.user_is_typing)
+
+        msg = await AgentRelayMessage.create(
+            {
+                "from_agent_id": self.sender.id,
+                "to_agent_id": self.agent.id,
+                "content": "after restart",
+                "status": "pending",
+            }
+        )
+
+        self.assertTrue(await restart_cli(self.session_id))
+        self.assertFalse(self.terminal.user_is_typing)
+        self.assertEqual((await AgentRelayMessage.find(msg.id)).status, "delivered")
+        self.assertTrue(any("after restart" in s for s in self.sent))

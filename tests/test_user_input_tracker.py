@@ -91,3 +91,72 @@ class TestUserInputTracker(unittest.TestCase):
         tracker = UserInputTracker()
         self.assertFalse(tracker.feed(b"hello\r"))
         self.assertFalse(tracker.is_typing)
+
+    def test_paste_end_split_across_two_chunks(self):
+        tracker = UserInputTracker()
+        self.assertTrue(tracker.feed(b"\x1b[200~hello\x1b[20"))
+        self.assertTrue(tracker.is_typing)
+        self.assertTrue(tracker.feed(b"1~"))
+        self.assertTrue(tracker.is_typing)
+        self.assertFalse(tracker.feed(b"\r"))
+        self.assertFalse(tracker.is_typing)
+
+    def test_paste_end_split_across_three_chunks_with_trailing_submit(self):
+        tracker = UserInputTracker()
+        self.assertTrue(tracker.feed(b"\x1b[200~hi\x1b"))
+        self.assertTrue(tracker.feed(b"[20"))
+        self.assertFalse(tracker.feed(b"1~\r"))
+        self.assertFalse(tracker.is_typing)
+
+    def test_empty_paste_with_split_end_marker_ends_idle(self):
+        tracker = UserInputTracker()
+        self.assertTrue(tracker.feed(b"\x1b[200~\x1b[20"))
+        self.assertFalse(tracker.feed(b"1~"))
+        self.assertFalse(tracker.is_typing)
+
+    def test_destructive_edit_keys_clear_or_decrement_typing(self):
+        for seq in (b"\x17", b"\x0b", b"\x1b\x7f", b"\x1b\x08", b"\x1b[3;5~"):
+            with self.subTest(seq=seq):
+                tracker = UserInputTracker()
+                tracker.feed(b"draft text")
+                self.assertTrue(tracker.is_typing)
+                self.assertFalse(tracker.feed(seq))
+                self.assertFalse(tracker.is_typing)
+
+        tracker = UserInputTracker()
+        tracker.feed(b"ab")
+        self.assertTrue(tracker.feed(b"\x1b[3~"))
+        self.assertFalse(tracker.feed(b"\x1b[3~"))
+        self.assertFalse(tracker.is_typing)
+
+    def test_reset_and_end_paste_clear_stuck_state(self):
+        tracker = UserInputTracker()
+        tracker.feed(b"\x1b[200~unterminated")
+        self.assertTrue(tracker.is_typing)
+        tracker.reset()
+        self.assertFalse(tracker.is_typing)
+
+        tracker.feed(b"\x1b[200~")
+        self.assertTrue(tracker.is_typing)
+        tracker.end_paste()
+        self.assertFalse(tracker.is_typing)
+
+    def test_stale_timeout_auto_resets_and_ignores_focus_events(self):
+        now = 100.0
+        tracker = UserInputTracker(stale_timeout=30.0, clock=lambda: now)
+        self.assertTrue(tracker.feed(b"1"))
+
+        now = 115.0
+        self.assertTrue(tracker.feed(b"\x1b[O"))
+        self.assertTrue(tracker.is_typing)
+
+        now = 130.0
+        self.assertFalse(tracker.is_typing)
+
+        self.assertTrue(tracker.feed(b"hello"))
+        now = 150.0
+        self.assertTrue(tracker.feed(b" world"))
+        now = 165.0
+        self.assertTrue(tracker.is_typing)
+        now = 180.0
+        self.assertFalse(tracker.is_typing)

@@ -36,7 +36,7 @@ class AgentMessageSendAction:
         terminal = TerminalWriteAction.prepare(self.to_agent.session_id, text).resolve_terminal()
 
         if terminal:
-            if not is_cli_ready(self.to_agent.session_id) or terminal.user_is_typing:
+            if not is_cli_ready(self.to_agent.session_id) or terminal.user_input_busy:
                 return msg.id, False
             if await claim_relay_message(msg.id):
                 sent = await terminal.send_if_idle(text)

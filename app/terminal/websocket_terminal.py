@@ -71,6 +71,8 @@ class WebsocketTerminal:
             # Let the cancelled reader unregister the master fd before it is closed.
             await asyncio.gather(*tasks, return_exceptions=True)
             self._terminal.remove_client(self)
+            if self._ws is not None:
+                self._terminal.end_user_paste()
             if stop_on_disconnect and self._ws is not None:
                 await self._terminal.aclose()
 

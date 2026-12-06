@@ -35,7 +35,7 @@ async def deliver_pending_relay_messages(agent_id: int) -> int:
     agent = await Agent.find(agent_id)
     session_id = agent.session_id if agent else None
     terminal = TerminalWriteAction.prepare(session_id, "").resolve_terminal()
-    if not terminal or not is_cli_ready(session_id) or terminal.user_is_typing:
+    if not terminal or not is_cli_ready(session_id) or terminal.user_input_busy:
         return 0
 
     pending = (
@@ -46,7 +46,7 @@ async def deliver_pending_relay_messages(agent_id: int) -> int:
     )
     delivered = 0
     for msg in pending:
-        if terminal.user_is_typing:
+        if terminal.user_input_busy:
             break
         if not await claim_relay_message(msg.id):
             continue

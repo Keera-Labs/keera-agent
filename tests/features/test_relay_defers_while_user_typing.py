@@ -72,6 +72,9 @@ class FakeWebSocket:
     def push_text(self, text: str) -> None:
         self.inbox.put_nowait({"type": "websocket.receive", "text": text})
 
+    def push_disconnect(self) -> None:
+        self.inbox.put_nowait({"type": "websocket.disconnect"})
+
 
 class TestRelayDefersWhileUserTyping(TestCase, DatabaseTransaction):
     async def asyncSetUp(self):
@@ -293,3 +296,188 @@ class TestRelayDefersWhileUserTyping(TestCase, DatabaseTransaction):
         expected = PASTE_START + b"inflight message" + PASTE_END + b"\ruser start"
         await _wait_until(lambda: expected == _read_stream(self.log))
         self.assertTrue(self.terminal.user_is_typing)
+
+    async def test_typing_mid_idle_flush_does_not_cancel_inflight_paste_submit(self):
+        self.terminal.user_input_settle = 0.05
+        self.terminal.echo_settle = 0.25
+
+        self.ws.push_text("draft")
+        await _wait_until(lambda: b"draft" in _read_stream(self.log))
+
+        id_1, d_1 = await AgentMessageSendAction.prepare(
+            self.sender, self.receiver, "first flushed"
+        ).execute()
+        id_2, d_2 = await AgentMessageSendAction.prepare(
+            self.sender, self.receiver, "second queued"
+        ).execute()
+        self.assertFalse(d_1)
+        self.assertFalse(d_2)
+
+        self.ws.push_text("\r")
+        await _wait_until(lambda: b"first flushed" in _read_stream(self.log))
+
+        self.ws.push_text("new input")
+        await _wait_until(lambda: b"new input" in _read_stream(self.log))
+
+        relay_1 = (
+            PASTE_START + b"[Message from Agent 'Engineer']: first flushed" + PASTE_END + b"\r"
+        )
+        self.assertEqual(_read_stream(self.log), b"draft\r" + relay_1 + b"new input")
+        self.assertEqual((await AgentRelayMessage.find(id_1)).status, "delivered")
+        self.assertEqual((await AgentRelayMessage.find(id_2)).status, "pending")
+        self.assertTrue(self.terminal.user_is_typing)
+
+        self.ws.push_text("\r")
+        relay_2 = (
+            PASTE_START + b"[Message from Agent 'Engineer']: second queued" + PASTE_END + b"\r"
+        )
+        await _wait_until(lambda: relay_2 in _read_stream(self.log))
+        self.assertEqual(
+            _read_stream(self.log),
+            b"draft\r" + relay_1 + b"new input\r" + relay_2,
+        )
+        self.assertEqual((await AgentRelayMessage.find(id_2)).status, "delivered")
+
+    async def test_message_arriving_during_settle_stays_queued_in_fifo_order(self):
+        self.terminal.user_input_settle = 0.25
+
+        self.ws.push_text("draft")
+        await _wait_until(lambda: b"draft" in _read_stream(self.log))
+
+        id_1, d_1 = await AgentMessageSendAction.prepare(
+            self.sender, self.receiver, "older message"
+        ).execute()
+        self.assertFalse(d_1)
+
+        self.ws.push_text("\r")
+        await _wait_until(lambda: self.terminal.user_input_settling)
+        self.assertFalse(self.terminal.user_is_typing)
+        self.assertTrue(self.terminal.user_input_busy)
+
+        id_2, d_2 = await AgentMessageSendAction.prepare(
+            self.sender, self.receiver, "newer during settle"
+        ).execute()
+        self.assertFalse(d_2)
+        self.assertEqual((await AgentRelayMessage.find(id_1)).status, "pending")
+        self.assertEqual((await AgentRelayMessage.find(id_2)).status, "pending")
+
+        relay_1 = (
+            PASTE_START + b"[Message from Agent 'Engineer']: older message" + PASTE_END + b"\r"
+        )
+        relay_2 = (
+            PASTE_START
+            + b"[Message from Agent 'Engineer']: newer during settle"
+            + PASTE_END
+            + b"\r"
+        )
+        await _wait_until(lambda: relay_2 in _read_stream(self.log))
+
+        self.assertEqual(_read_stream(self.log), b"draft\r" + relay_1 + relay_2)
+        self.assertEqual((await AgentRelayMessage.find(id_1)).status, "delivered")
+        self.assertEqual((await AgentRelayMessage.find(id_2)).status, "delivered")
+
+    async def test_single_key_tui_prompt_flushes_after_stale_timeout(self):
+        self.terminal.user_input_stale_timeout = 0.15
+
+        self.ws.push_text("1")
+        await _wait_until(lambda: b"1" in _read_stream(self.log))
+        self.assertTrue(self.terminal.user_is_typing)
+
+        msg_id, delivered = await AgentMessageSendAction.prepare(
+            self.sender, self.receiver, "after stale timeout"
+        ).execute()
+        self.assertFalse(delivered)
+
+        expected_relay = (
+            PASTE_START
+            + b"[Message from Agent 'Engineer']: after stale timeout"
+            + PASTE_END
+            + b"\r"
+        )
+        await _wait_until(lambda: expected_relay in _read_stream(self.log))
+        self.assertFalse(self.terminal.user_is_typing)
+        self.assertEqual((await AgentRelayMessage.find(msg_id)).status, "delivered")
+
+    async def test_ws_disconnect_mid_paste_clears_paste_lock_and_flushes(self):
+        self.ws.push_text("\x1b[200~")
+        await _wait_until(lambda: self.terminal.user_is_typing)
+
+        msg_id, delivered = await AgentMessageSendAction.prepare(
+            self.sender, self.receiver, "after ws disconnect"
+        ).execute()
+        self.assertFalse(delivered)
+
+        self.ws.push_disconnect()
+
+        expected_relay = (
+            PASTE_START
+            + b"[Message from Agent 'Engineer']: after ws disconnect"
+            + PASTE_END
+            + b"\r"
+        )
+        await _wait_until(lambda: expected_relay in _read_stream(self.log))
+        self.assertFalse(self.terminal.user_is_typing)
+        self.assertEqual((await AgentRelayMessage.find(msg_id)).status, "delivered")
+
+    async def test_user_prompt_submit_hook_clears_stuck_typing_and_flushes(self):
+        self.ws.push_text("y")
+        await _wait_until(lambda: b"y" in _read_stream(self.log))
+        self.assertTrue(self.terminal.user_is_typing)
+
+        msg_id, delivered = await AgentMessageSendAction.prepare(
+            self.sender, self.receiver, "after prompt hook"
+        ).execute()
+        self.assertFalse(delivered)
+
+        response = await self.post(
+            "/api/agent-hook-events",
+            json={"hook_event_name": "UserPromptSubmit", "cwd": self.dir},
+            headers={"X-Keera-Agent-Id": str(self.receiver.id)},
+        )
+        self.assertEqual(response.status_code, 200)
+
+        expected_relay = (
+            PASTE_START + b"[Message from Agent 'Engineer']: after prompt hook" + PASTE_END + b"\r"
+        )
+        await _wait_until(lambda: expected_relay in _read_stream(self.log))
+        self.assertFalse(self.terminal.user_is_typing)
+        self.assertEqual((await AgentRelayMessage.find(msg_id)).status, "delivered")
+
+    async def test_idle_flush_exception_is_logged_and_recovers(self):
+        attempts = 0
+
+        async def flaky_flush() -> None:
+            nonlocal attempts
+            attempts += 1
+            if attempts == 1:
+                raise RuntimeError("transient failure")
+            await self._flush_receiver()
+
+        self.terminal.set_on_user_input_idle(flaky_flush)
+        self.ws.push_text("first")
+        await _wait_until(lambda: self.terminal.user_is_typing)
+
+        msg_id, delivered = await AgentMessageSendAction.prepare(
+            self.sender, self.receiver, "recover after error"
+        ).execute()
+        self.assertFalse(delivered)
+
+        with self.assertLogs("app.terminal.terminal", level="ERROR") as logs:
+            self.ws.push_text("\r")
+            await _wait_until(lambda: attempts == 1)
+            await asyncio.sleep(0.05)
+
+        self.assertTrue(any("Idle user input flush failed" in line for line in logs.output))
+        self.assertEqual((await AgentRelayMessage.find(msg_id)).status, "pending")
+
+        self.ws.push_text("retry")
+        await _wait_until(lambda: self.terminal.user_is_typing)
+        self.ws.push_text("\r")
+        expected_relay = (
+            PASTE_START
+            + b"[Message from Agent 'Engineer']: recover after error"
+            + PASTE_END
+            + b"\r"
+        )
+        await _wait_until(lambda: expected_relay in _read_stream(self.log))
+        self.assertEqual((await AgentRelayMessage.find(msg_id)).status, "delivered")
