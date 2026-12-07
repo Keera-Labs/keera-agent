@@ -203,6 +203,7 @@ class CliSupervisor:
         Returns False if it exited while booting, None if a newer launch took
         over the session meanwhile (that launch delivers its own backlog).
         """
+        self.terminal.reset_user_input()
         line, exited = self._new_launch(self.build_cmd(agent))
         await self.terminal.write(line.encode() + b"\r")
 

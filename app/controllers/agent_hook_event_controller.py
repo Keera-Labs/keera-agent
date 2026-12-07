@@ -2,6 +2,7 @@ from typing import Annotated
 
 from fastapi import Header
 from fastapi.responses import JSONResponse
+from fastapi_startkit.application import app
 
 from app.actions.agent_health_action import record_heartbeat
 from app.actions.agent_question_action import has_pending_question, record_agent_questions
@@ -14,6 +15,7 @@ from app.actions.agent_status_action import (
 )
 from app.models.Agent import Agent
 from app.requests.agent_hook_event_request import AgentHookEventRequest
+from app.terminal.terminal import Terminal
 
 
 async def store(
@@ -25,6 +27,10 @@ async def store(
     if agent:
         await record_heartbeat(agent.id)
         await record_agent_questions(agent, body)
+        if body.starts_turn() and agent.session_id:
+            terminal = app().make("terminal").find(agent.session_id)
+            if isinstance(terminal, Terminal) and terminal.is_alive():
+                terminal.clear_user_typing()
         transition = await _apply(agent, body)
         if transition:
             status, attention_kind = transition
