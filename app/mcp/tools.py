@@ -6,6 +6,7 @@ import os
 from typing import Literal, Optional, Union
 
 from fastapi_startkit.mcp import Response, Tool
+from fastapi_startkit.validation import FormRequest
 from pydantic import BaseModel, Field
 
 from app.actions.agent_health_action import (
@@ -18,6 +19,7 @@ from app.actions.command_run_start_action import start_command_run
 from app.application.api.tasks.requests.task_request import TaskReviewFields
 from app.application.mcp.tools.project_tools import PROJECT_TOOLS
 from app.constant.agent_types import DEFAULT_AGENT_TYPE, AgentType
+from app.constant.command_kind import CommandKind
 from app.constant.task_status import TERMINAL_STATUSES, TaskStatus, canonical_status
 from app.domain.tasks.actions.task_delete_action import TaskDeleteAction
 from app.domain.tasks.actions.task_merge_action import TaskMergeAction
@@ -33,6 +35,7 @@ from app.models.Project import Project
 from app.models.Task import REVIEW_FIELDS, Task
 from app.models.TaskDependency import TaskDependency
 from app.models.TaskEvent import TaskEvent
+from app.requests.command_request import CommandUpdateRequest
 from app.services.command_workspace import CommandWorkspace
 from app.services.process import CommandError
 from app.services.pull_request_head import merged_pull_request_head
@@ -1346,6 +1349,79 @@ class RunCommandTool(Tool):
         )
 
 
+COMMAND_UPDATE_FIELDS = ("label", "command", "description", "category", "shortcut", "kind")
+
+
+class UpdateCommandInput(CommandUpdateRequest, FormRequest):
+    project_path: str = Field(
+        min_length=1,
+        description="Absolute path of the project (use the current working directory).",
+    )
+    command_id: int = Field(
+        ge=1,
+        description="The numeric ID of the command to update (see list_commands).",
+    )
+
+    @classmethod
+    def after(cls, validator) -> None:
+        if validator.fails():
+            return
+        if not any(validator.data.get(field) is not None for field in COMMAND_UPDATE_FIELDS):
+            fields = ", ".join(COMMAND_UPDATE_FIELDS)
+            validator.errors.add("fields", f"Provide at least one field to update ({fields}).")
+
+
+class UpdateCommandTool(Tool):
+    name = "update_command"
+    description = (
+        "Update an existing saved project command (see list_commands). "
+        "Pass command_id and project_path along with one or more fields to update "
+        "(label, command, description, category, shortcut, kind). "
+        "Returns the updated command as JSON."
+    )
+
+    def schema(self):
+        return UpdateCommandInput
+
+    async def handle(self, arguments: dict) -> Response:
+        project = await _project_by_path(arguments["project_path"])
+        if not project:
+            return Response.text(
+                f"Error: no Keera project found at path '{arguments['project_path']}'"
+            )
+
+        command = await (
+            Command.where("project_id", project.id).where("id", arguments["command_id"]).first()
+        )
+        if command is None:
+            return Response.text(
+                f"Error: no command #{arguments['command_id']} in project '{project.name}'. "
+                "Use list_commands to see available commands."
+            )
+
+        changes = {
+            field: value
+            for field, value in arguments.items()
+            if field in COMMAND_UPDATE_FIELDS and value is not None
+        }
+        await command.update(changes)
+        return Response.text(
+            json.dumps(
+                {
+                    "id": command.id,
+                    "project_id": command.project_id,
+                    "label": command.label,
+                    "command": command.command,
+                    "description": command.description or "",
+                    "category": command.category or "General",
+                    "shortcut": command.shortcut or "",
+                    "kind": command.kind or CommandKind.RUN.value,
+                },
+                indent=2,
+            )
+        )
+
+
 # ── tool list ─────────────────────────────────────────────────────────────────
 
 KEERA_TOOLS = [
@@ -1368,4 +1444,5 @@ KEERA_TOOLS = [
     HeartbeatTool,
     ListCommandsTool,
     RunCommandTool,
+    UpdateCommandTool,
 ]
