@@ -73,3 +73,27 @@ class McpSettingWriteAction:
             if isinstance(data, dict):
                 return data
         return {}
+
+
+def sync_global_mcp_config(directory: str) -> bool:
+    expanded = os.path.expanduser(directory)
+    if not os.path.isdir(expanded):
+        return False
+
+    mcp_path = os.path.join(expanded, ".mcp.json")
+    data = McpSettingWriteAction._load(mcp_path)
+    servers = data.setdefault("mcpServers", {})
+    base_url = Config.get("fastapi.app_url").rstrip("/")
+    desired = {
+        "type": "http",
+        "url": f"{base_url}/mcp",
+        "headers": {
+            AGENT_TOKEN_HEADER: f"${{{AGENT_TOKEN_ENV}:-}}",
+        },
+    }
+    if servers.get(MCP_KEY) == desired:
+        return False
+
+    servers[MCP_KEY] = desired
+    atomic_write_json(mcp_path, data)
+    return True

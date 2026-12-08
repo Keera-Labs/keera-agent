@@ -7,6 +7,7 @@ import type { Command } from '@/components/commands/types'
 import { useAgents } from '@/queries/agentQuery'
 import { AGENT_QUESTIONS_QUERY_KEY } from '@/queries/agentQuestionsQuery'
 import { AGENT_SUMMARIES_QUERY_KEY } from '@/queries/agentSummariesQuery'
+import { ENGINEERING_MANAGER_QUERY_KEY } from '@/queries/engineeringManagerQuery'
 import useProjects, { PROJECTS_QUERY_KEY } from '@/queries/projectsQuery'
 import { useTasks } from '@/queries/taskQuery'
 import { WORKSPACES_QUERY_KEY } from '@/queries/workspacesQuery'
@@ -64,6 +65,7 @@ export const useAppLayoutStore = defineStore('appLayout', () => {
             queryCache.invalidateQueries({ key: AGENT_SUMMARIES_QUERY_KEY })
             queryCache.invalidateQueries({ key: ['agents'] })
             queryCache.invalidateQueries({ key: AGENT_QUESTIONS_QUERY_KEY })
+            queryCache.invalidateQueries({ key: ENGINEERING_MANAGER_QUERY_KEY })
         },
     })
 
@@ -72,6 +74,7 @@ export const useAppLayoutStore = defineStore('appLayout', () => {
     useAppearanceSettingsStore().load()
 
     const showProjectSearch = ref(false)
+    const showEngineeringManagerSettings = ref(false)
     // The open Settings section, or null while the Settings modal is closed.
     const settingsSection = ref<SettingsSectionId | null>(null)
     // The project whose system prompt / permissions dialog is open, or null when closed.
@@ -186,6 +189,10 @@ export const useAppLayoutStore = defineStore('appLayout', () => {
         reportSize(session)
     }
 
+    function parkEmTerminal() {
+        terminals.parkEmTerminal(terminalHolder.value)
+    }
+
     function openSettings(section: SettingsSectionId = 'general') {
         settingsSection.value = section
     }
@@ -234,6 +241,7 @@ export const useAppLayoutStore = defineStore('appLayout', () => {
     return {
         taskTotal,
         showProjectSearch,
+        showEngineeringManagerSettings,
         settingsSection,
         openSettings,
         closeSettings,
@@ -269,6 +277,10 @@ export const useAppLayoutStore = defineStore('appLayout', () => {
         setTerminalHolder,
         showPmTerminal,
         parkPmTerminal,
+        showEmTerminal: terminals.showEmTerminal,
+        parkEmTerminal,
+        disposeEmSession: terminals.disposeEmSession,
+        restartEmTerminal: terminals.restartEmTerminal,
         refreshData,
         handleWorkspaceDeleted: refreshData,
         agentHook: markRaw(agentHook),

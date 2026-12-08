@@ -16,6 +16,7 @@ from app.actions.agent_health_action import (
 )
 from app.actions.command_run_start_action import start_command_run
 from app.application.api.tasks.requests.task_request import TaskReviewFields
+from app.application.mcp.tools.project_tools import PROJECT_TOOLS
 from app.constant.agent_types import DEFAULT_AGENT_TYPE, AgentType
 from app.constant.task_status import TERMINAL_STATUSES, TaskStatus, canonical_status
 from app.domain.tasks.actions.task_delete_action import TaskDeleteAction
@@ -219,8 +220,13 @@ class CreateTaskTool(Tool):
 
 
 class ListTasksInput(BaseModel):
-    project_path: str = Field(
-        description="Absolute path of the project (use the current working directory)."
+    project_path: Optional[str] = Field(
+        default=None,
+        description="Absolute path of the project. Omit to list tasks across all projects.",
+    )
+    project_id: Optional[int] = Field(
+        default=None,
+        description="Optional numeric project ID. Omit along with project_path to list tasks across all projects.",
     )
     status: Optional[str] = Field(
         default=None,
@@ -231,22 +237,30 @@ class ListTasksInput(BaseModel):
 
 class ListTasksTool(Tool):
     name = "list_tasks"
-    description = "List tasks for the current Keera project, optionally filtered by status."
+    description = (
+        "List tasks for a Keera project or across all projects, optionally filtered by status."
+    )
 
     def schema(self):
         return ListTasksInput
 
     async def handle(self, arguments: dict) -> Response:
-        project = await _project_by_path(arguments["project_path"])
-        if not project:
-            return Response.text(
-                f"Error: no Keera project found at path '{arguments['project_path']}'"
-            )
+        project_id = arguments.get("project_id")
+        project_path = arguments.get("project_path")
+        project = None
+        if project_id is not None:
+            project = await Project.find(project_id)
+            if not project:
+                return Response.text(f"Error: no Keera project found with id {project_id}")
+        elif project_path:
+            project = await _project_by_path(project_path)
+            if not project:
+                return Response.text(f"Error: no Keera project found at path '{project_path}'")
 
-        q = Task.where("project_id", project.id).where_null("deleted_at")
+        q = Task.where_null("deleted_at")
+        if project is not None:
+            q = q.where("project_id", project.id)
         status = arguments.get("status")
-        # completed_at is stamped in UTC (see Task.completed_at_for), so the cutoff
-        # compared against it must be computed in UTC too.
         cutoff = (
             datetime.datetime.now(datetime.UTC).replace(tzinfo=None) - datetime.timedelta(days=7)
         ).isoformat()
@@ -265,11 +279,21 @@ class ListTasksTool(Tool):
         if not tasks:
             return Response.text("No tasks found.")
 
+        project_names: dict[int, str] = {}
+        if project is None:
+            for p in await Project.all():
+                project_names[p.id] = p.name
+
         blockers_of = await blockers_by_task([t.id for t in tasks])
         lines = []
         for t in tasks:
             priority = t.priority or "medium"
-            line = f"[{t.status}] #{t.id} {t.title or t.body}  ({priority})"
+            prefix = (
+                f"[{project_names.get(t.project_id, f'project #{t.project_id}')}] "
+                if project is None
+                else ""
+            )
+            line = f"{prefix}[{t.status}] #{t.id} {t.title or t.body}  ({priority})"
             blockers = blockers_of.get(t.id)
             if blockers:
                 line += "  blocked by " + ", ".join(f"#{b}" for b in blockers)
@@ -782,14 +806,19 @@ class GetAgentMessagesTool(Tool):
 
 
 class ListAgentsInput(BaseModel):
-    project_path: str = Field(
-        description="Absolute path of the project (use the current working directory)."
+    project_path: Optional[str] = Field(
+        default=None,
+        description="Absolute path of the project. Omit to list agents across all projects.",
+    )
+    project_id: Optional[int] = Field(
+        default=None,
+        description="Optional numeric project ID. Omit along with project_path to list agents across all projects.",
     )
 
 
 class ListAgentsTool(Tool):
     name = "list_agents"
-    description = "List all agents registered in the current project."
+    description = "List all agents registered in a project or across all projects."
 
     def schema(self):
         return ListAgentsInput
@@ -797,24 +826,69 @@ class ListAgentsTool(Tool):
     async def handle(self, arguments: dict) -> Response:
         from app.models.Agent import Agent
 
-        project = await _project_by_path(arguments["project_path"])
-        if not project:
-            return Response.text(
-                f"Error: no Keera project found at path '{arguments['project_path']}'"
-            )
+        project_id = arguments.get("project_id")
+        project_path = arguments.get("project_path")
 
-        agents = await Agent.where("project_id", project.id).where_null("deleted_at").get()
-        if not agents:
-            return Response.text("No agents registered in this project.")
+        if project_id is not None or project_path:
+            if project_id is not None:
+                project = await Project.find(project_id)
+                if not project:
+                    return Response.text(f"Error: no Keera project found with id {project_id}")
+            else:
+                project = await _project_by_path(project_path)
+                if not project:
+                    return Response.text(f"Error: no Keera project found at path '{project_path}'")
 
-        lines = [f"Agents in '{project.name}' (project_id={project.id}):"]
-        for a in agents:
-            health = agent_health(a, has_live_session(a))
-            note = f", note: {a.heartbeat_note}" if a.heartbeat_note else ""
-            lines.append(
-                f"  - {a.name} (ID: {a.id}, type: {a.agent_type}, provider: {a.provider}, "
-                f"status: {a.status}, health: {health}, last heartbeat: {heartbeat_age(a)}{note})"
+            agents = await Agent.where("project_id", project.id).where_null("deleted_at").get()
+            if not agents:
+                return Response.text("No agents registered in this project.")
+
+            lines = [f"Agents in '{project.name}' (project_id={project.id}):"]
+            for a in agents:
+                health = agent_health(a, has_live_session(a))
+                note = f", note: {a.heartbeat_note}" if a.heartbeat_note else ""
+                lines.append(
+                    f"  - {a.name} (ID: {a.id}, type: {a.agent_type}, provider: {a.provider}, "
+                    f"status: {a.status}, health: {health}, last heartbeat: {heartbeat_age(a)}{note})"
+                )
+            return Response.text("\n".join(lines))
+
+        all_agents = await Agent.where_null("deleted_at").order_by("id", "asc").get()
+        if not all_agents:
+            return Response.text("No agents registered.")
+
+        projects_by_id = {p.id: p for p in await Project.all()}
+        grouped: dict[int | None, list[Agent]] = {}
+        for a in all_agents:
+            grouped.setdefault(a.project_id, []).append(a)
+
+        lines = []
+        if None in grouped:
+            lines.append("Global agents:")
+            for a in grouped[None]:
+                health = agent_health(a, has_live_session(a))
+                note = f", note: {a.heartbeat_note}" if a.heartbeat_note else ""
+                lines.append(
+                    f"  - {a.name} (ID: {a.id}, type: {a.agent_type}, provider: {a.provider}, "
+                    f"status: {a.status}, health: {health}, last heartbeat: {heartbeat_age(a)}{note})"
+                )
+        for pid, agents in grouped.items():
+            if pid is None:
+                continue
+            proj = projects_by_id.get(pid)
+            header = (
+                f"Agents in '{proj.name}' (project_id={proj.id}):"
+                if proj
+                else f"Agents in project #{pid}:"
             )
+            lines.append(header)
+            for a in agents:
+                health = agent_health(a, has_live_session(a))
+                note = f", note: {a.heartbeat_note}" if a.heartbeat_note else ""
+                lines.append(
+                    f"  - {a.name} (ID: {a.id}, type: {a.agent_type}, provider: {a.provider}, "
+                    f"status: {a.status}, health: {health}, last heartbeat: {heartbeat_age(a)}{note})"
+                )
         return Response.text("\n".join(lines))
 
 
@@ -1284,6 +1358,7 @@ class RunCommandTool(Tool):
 # ── tool list ─────────────────────────────────────────────────────────────────
 
 KEERA_TOOLS = [
+    *PROJECT_TOOLS,
     CreateTaskTool,
     ListTasksTool,
     GetTaskTool,

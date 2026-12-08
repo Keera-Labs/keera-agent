@@ -87,6 +87,8 @@ async def claude_stopped(
     # All deferred I/O (sleeps + PTY writes) runs in the background task.
     if project:
         asyncio.create_task(_handle_claude_stopped(project, project_cwd, stopped_agent_id))
+    elif stopped_agent_id is not None:
+        asyncio.create_task(_handle_global_agent_stopped(stopped_agent_id, cwd))
 
     return JSONResponse({}, status_code=200)
 
@@ -111,6 +113,16 @@ async def _mark_stopped_agent_waiting(agent_id: int | None) -> None:
     # The Stop hook only pushes `claude_stopped` (no agent_id), so without this the
     # frontend's per-agent question dedupe never clears and the next question stays silent.
     await notify_agent_status(agent, "waiting")
+
+
+async def _handle_global_agent_stopped(agent_id: int, cwd: str) -> None:
+    bridge = _find_project_bridge(cwd)
+    if bridge:
+        try:
+            await bridge.write(json.dumps({"type": "claude_stopped", "cwd": cwd}))
+        except Exception:
+            pass
+    await _mark_stopped_agent_waiting(agent_id)
 
 
 async def _handle_claude_stopped(project, project_cwd: str, agent_id: int | None = None) -> None:

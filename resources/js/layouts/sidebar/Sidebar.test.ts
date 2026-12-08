@@ -19,6 +19,11 @@ const page = reactive<{ component: string; props: Record<string, unknown> }>({ c
 vi.mock('@inertiajs/vue3', () => ({
     usePage: () => page,
     router: { visit: vi.fn(), on: vi.fn(() => () => {}) },
+    useHttp: () => ({
+        get: (url: string) => fakeFetch(url).then(r => r.json()),
+        patch: (url: string) => fakeFetch(url, { method: 'PATCH' }).then(r => r.json()),
+        post: (url: string) => fakeFetch(url, { method: 'POST' }).then(r => r.json()),
+    }),
 }))
 
 function project(id: number, name: string, workspaceId: number | null): Project {
@@ -62,6 +67,32 @@ function fakeFetch(url: string, init?: RequestInit) {
         if (JSON.parse(String(init.body)).hidden) hiddenIds.add(id)
         else hiddenIds.delete(id)
         return Promise.resolve({ ok: true, json: () => Promise.resolve({ data: { id: String(id) } }) })
+    }
+    if (pathname === '/api/engineering-manager') {
+        body = {
+            data: {
+                id: '900',
+                type: 'engineering_manager',
+                attributes: {
+                    id: 900,
+                    name: 'Engineering Manager',
+                    agent_type: 'engineering_manager',
+                    provider: 'claude',
+                    model: 'claude-sonnet-5',
+                    thinking_level: null,
+                    working_directory: '~/keera-engineering-manager',
+                    system_prompt: '',
+                    status: 'idle',
+                    attention_kind: null,
+                    attention_prompt: null,
+                    dangerously_skip_permissions: true,
+                    has_session: false,
+                    session_id: null,
+                    is_live: false,
+                    updated_at: null,
+                },
+            },
+        }
     }
     if (pathname === '/api/agent-questions') {
         body = { data: Array.from({ length: pendingQuestions }, (_, i) => ({ id: String(i + 1), attributes: { question: `q${i + 1}` } })) }
@@ -672,6 +703,45 @@ describe('Sidebar', () => {
             expect(w.get('[data-testid="section-projects"]').find('[data-testid="add-project"]').exists()).toBe(true)
             await w.get('[data-testid="add-project"]').trigger('click')
             expect(document.querySelector('[role="dialog"]')!.textContent).toContain('New Project')
+        })
+    })
+
+    describe('Engineering Manager section', () => {
+        it('renders below the top nav tabs and above the Projects section', async () => {
+            const w = await mountSidebar()
+
+            const nav = w.get('nav').element
+            const emSection = w.get('[data-testid="section-engineering-manager"]').element
+            const projectsSection = w.get('[data-testid="section-projects"]').element
+
+            expect(nav.compareDocumentPosition(emSection) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+            expect(emSection.compareDocumentPosition(projectsSection) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+        })
+
+        it('navigates to /engineering-manager and marks current on that page', async () => {
+            const w = await mountSidebar()
+
+            const item = w.get('[data-testid="engineering-manager-item"]')
+            expect(item.text()).toContain('Engineering Manager')
+            expect(item.text()).toContain('claude · claude-sonnet-5')
+            expect(item.attributes('aria-current')).toBeUndefined()
+
+            await item.trigger('click')
+            expect(router.visit).toHaveBeenCalledWith('/engineering-manager')
+
+            page.component = 'EngineeringManager'
+            await flushPromises()
+            expect(item.attributes('aria-current')).toBe('page')
+        })
+
+        it('opens the Engineering Manager settings modal from the section gear button', async () => {
+            const w = await mountSidebar()
+
+            await w.get('[data-testid="configure-engineering-manager"]').trigger('click')
+            await flushPromises()
+
+            expect(useAppLayoutStore().showEngineeringManagerSettings).toBe(true)
+            expect(document.querySelector('[data-testid="engineering-manager-settings-form"]')).not.toBeNull()
         })
     })
 })

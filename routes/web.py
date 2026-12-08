@@ -1,5 +1,11 @@
 from fastapi_startkit.fastapi import Router
 
+from app.application.web.engineering_manager.controllers import (
+    page_controller as engineering_manager_page_controller,
+)
+from app.application.web.engineering_manager.controllers import (
+    terminal_controller as engineering_manager_terminal_controller,
+)
 from app.controllers import (
     agent_checkin_controller,
     agent_controller,
@@ -179,6 +185,8 @@ router.get("/api/heartbeat/status", heartbeat_controller.status)
 router.post("/api/heartbeat/start", heartbeat_controller.start)
 router.post("/api/heartbeat/stop", heartbeat_controller.stop)
 
+router.get("/engineering-manager", engineering_manager_page_controller.show)
+
 # Inbox page — before wildcard
 router.get("/inbox", inbox_page_controller.index)
 
@@ -196,6 +204,9 @@ router.get("/{project}/tasks", tasks_page_controller.tasks_page)
 router.get("/{project}/agents/{agent_id}", home_controller.agent_page)
 router.get("/{project}", home_controller.project_home)
 
+router.router.add_api_websocket_route(
+    "/engineering-manager/ws", engineering_manager_terminal_controller.attach
+)
 router.router.add_api_websocket_route("/{project}/ws", terminal_controller.terminal_ws)
 router.router.add_api_websocket_route(
     "/{project}/command-ws/{command_id}", command_run_controller.attach
