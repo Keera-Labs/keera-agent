@@ -124,6 +124,43 @@ async def _handle_global_agent_stopped(agent_id: int, cwd: str) -> None:
             pass
     await _mark_stopped_agent_waiting(agent_id)
 
+    agent = await live_agent(agent_id).where_not_null("session_id").first()
+    if not agent:
+        return
+    pending = (
+        await AgentRelayMessage.where("to_agent_id", agent.id)
+        .where("status", "pending")
+        .order_by("id", "asc")
+        .get()
+    )
+    if not pending:
+        return
+
+    terminal_manager: TerminalManager = app().make("terminal")
+    terminal = terminal_manager.find(agent.session_id) if agent.session_id else None
+    if not terminal or not is_cli_ready(agent.session_id):
+        return
+
+    await asyncio.sleep(1.0)
+    delivered = await deliver_pending_relay_messages(agent.id)
+    if not delivered:
+        return
+
+    bridge = _find_project_bridge(cwd)
+    if bridge:
+        try:
+            await bridge.write(
+                json.dumps(
+                    {
+                        "type": "agent_relay_delivered",
+                        "agent_id": agent.id,
+                        "count": delivered,
+                    }
+                )
+            )
+        except Exception:
+            pass
+
 
 async def _handle_claude_stopped(project, project_cwd: str, agent_id: int | None = None) -> None:
     """Background work after Claude stops — runs after HTTP 200 is already sent."""

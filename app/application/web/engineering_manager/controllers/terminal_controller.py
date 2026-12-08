@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 import os
 import uuid
 
@@ -24,6 +25,8 @@ from app.terminal.cli_supervisor import supervise_cli
 from app.terminal.manager import TerminalManager
 from app.terminal.readiness import mark_booting
 
+logger = logging.getLogger(__name__)
+
 
 def build_engineering_manager_prompt_suffix(agent_id: int, working_directory: str) -> str:
     mcp_url = f"{Config.get('fastapi.app_url').rstrip('/')}/mcp"
@@ -46,10 +49,22 @@ async def attach(websocket: WebSocket):
         getattr(agent_record, "working_directory", None) or DEFAULT_ENGINEERING_MANAGER_DIRECTORY
     )
     cwd = os.path.expanduser(raw_dir)
-    os.makedirs(cwd, exist_ok=True)
-
-    await asyncio.to_thread(sync_global_mcp_config, cwd)
-    await asyncio.to_thread(ClaudeHookAction.prepare(cwd).execute)
+    try:
+        await asyncio.to_thread(os.makedirs, cwd, exist_ok=True)
+        await asyncio.to_thread(sync_global_mcp_config, cwd)
+        await asyncio.to_thread(ClaudeHookAction.prepare(cwd).execute)
+    except OSError:
+        logger.exception("Failed to prepare Engineering Manager working directory %s", cwd)
+        await websocket.send_text(
+            json.dumps(
+                {
+                    "type": "error",
+                    "message": "Unable to prepare Engineering Manager working directory.",
+                }
+            )
+        )
+        await websocket.close(code=1011, reason="working directory unavailable")
+        return
 
     async with spawn_lock(agent_record.id):
         agent_record = await Agent.where("id", agent_record.id).where_null("deleted_at").first()

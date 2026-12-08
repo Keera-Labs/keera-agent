@@ -68,7 +68,15 @@ export function normalizeEngineeringManager(payload: EngineeringManagerResponse)
 export function useEngineeringManager() {
     const queryCache = useQueryCache()
     const fetchRequest = useHttp<Record<string, never>, EngineeringManagerResponse>()
-    const updateRequest = useHttp<EngineeringManagerUpdatePayload, EngineeringManagerResponse>({})
+    const updateRequest = useHttp<EngineeringManagerUpdatePayload, EngineeringManagerResponse>({
+        working_directory: undefined,
+        system_prompt: undefined,
+        provider: undefined,
+        model: undefined,
+        thinking_level: undefined,
+        dangerously_skip_permissions: undefined,
+        create_directory: undefined,
+    })
     const restartRequest = useHttp<Record<string, never>, EngineeringManagerResponse>()
 
     const query = useQuery({
@@ -84,7 +92,7 @@ export function useEngineeringManager() {
     const update = useMutation({
         mutation: async (payload: EngineeringManagerUpdatePayload) => {
             Object.assign(updateRequest, payload)
-            const response = await updateRequest.patch('/api/engineering-manager', {
+            const response = await updateRequest.transform(() => payload).patch('/api/engineering-manager', {
                 onError: errors => {
                     const message = typeof errors?.error === 'string'
                         ? errors.error

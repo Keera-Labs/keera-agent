@@ -816,6 +816,15 @@ class ListAgentsInput(BaseModel):
     )
 
 
+def _format_agent_line(agent) -> str:
+    health = agent_health(agent, has_live_session(agent))
+    note = f", note: {agent.heartbeat_note}" if agent.heartbeat_note else ""
+    return (
+        f"  - {agent.name} (ID: {agent.id}, type: {agent.agent_type}, provider: {agent.provider}, "
+        f"status: {agent.status}, health: {health}, last heartbeat: {heartbeat_age(agent)}{note})"
+    )
+
+
 class ListAgentsTool(Tool):
     name = "list_agents"
     description = "List all agents registered in a project or across all projects."
@@ -844,13 +853,7 @@ class ListAgentsTool(Tool):
                 return Response.text("No agents registered in this project.")
 
             lines = [f"Agents in '{project.name}' (project_id={project.id}):"]
-            for a in agents:
-                health = agent_health(a, has_live_session(a))
-                note = f", note: {a.heartbeat_note}" if a.heartbeat_note else ""
-                lines.append(
-                    f"  - {a.name} (ID: {a.id}, type: {a.agent_type}, provider: {a.provider}, "
-                    f"status: {a.status}, health: {health}, last heartbeat: {heartbeat_age(a)}{note})"
-                )
+            lines.extend(_format_agent_line(a) for a in agents)
             return Response.text("\n".join(lines))
 
         all_agents = await Agent.where_null("deleted_at").order_by("id", "asc").get()
@@ -865,13 +868,7 @@ class ListAgentsTool(Tool):
         lines = []
         if None in grouped:
             lines.append("Global agents:")
-            for a in grouped[None]:
-                health = agent_health(a, has_live_session(a))
-                note = f", note: {a.heartbeat_note}" if a.heartbeat_note else ""
-                lines.append(
-                    f"  - {a.name} (ID: {a.id}, type: {a.agent_type}, provider: {a.provider}, "
-                    f"status: {a.status}, health: {health}, last heartbeat: {heartbeat_age(a)}{note})"
-                )
+            lines.extend(_format_agent_line(a) for a in grouped[None])
         for pid, agents in grouped.items():
             if pid is None:
                 continue
@@ -882,13 +879,7 @@ class ListAgentsTool(Tool):
                 else f"Agents in project #{pid}:"
             )
             lines.append(header)
-            for a in agents:
-                health = agent_health(a, has_live_session(a))
-                note = f", note: {a.heartbeat_note}" if a.heartbeat_note else ""
-                lines.append(
-                    f"  - {a.name} (ID: {a.id}, type: {a.agent_type}, provider: {a.provider}, "
-                    f"status: {a.status}, health: {health}, last heartbeat: {heartbeat_age(a)}{note})"
-                )
+            lines.extend(_format_agent_line(a) for a in agents)
         return Response.text("\n".join(lines))
 
 

@@ -39,11 +39,21 @@ vi.mock('@inertiajs/vue3', () => ({
     router: { visit: vi.fn(), on: vi.fn(() => () => {}) },
     useHttp: (initial: Record<string, unknown> = {}) => {
         const state: Record<string, unknown> = { ...initial }
-        return Object.assign(state, {
+        let transformer: ((data: Record<string, unknown>) => Record<string, unknown>) | null = null
+        const instance = Object.assign(state, {
+            transform(fn: (data: Record<string, unknown>) => Record<string, unknown>) {
+                transformer = fn
+                return instance
+            },
             get: (url: string) => getMock(url),
-            patch: (url: string) => patchMock(url, { ...state }),
+            patch: (url: string) => {
+                const payload = transformer ? transformer({ ...state }) : { ...state }
+                transformer = null
+                return patchMock(url, payload)
+            },
             post: (url: string) => postMock(url),
         })
+        return instance
     },
 }))
 
@@ -210,5 +220,23 @@ describe('EngineeringManager page and settings modal', () => {
         await flushPromises()
 
         expect(postMock).toHaveBeenCalledWith('/api/engineering-manager/restart')
+    })
+
+    it('re-attaches the terminal when thinking_level or skip permissions changes', async () => {
+        const w = await mountPage()
+        const slot = w.get('[data-testid="engineering-manager-terminal"]').element
+        expect(slot.children.length).toBeGreaterThan(0)
+
+        await w.get('[data-testid="em-configure-button"]').trigger('click')
+        await flushPromises()
+
+        const form = document.querySelector('[data-testid="engineering-manager-settings-form"]')!
+        const thinkingSelect = form.querySelector<HTMLSelectElement>('select[name="thinking_level"]')!
+        thinkingSelect.value = 'high'
+        thinkingSelect.dispatchEvent(new Event('change'))
+        form.dispatchEvent(new Event('submit'))
+        await flushPromises()
+
+        expect(slot.children.length).toBeGreaterThan(0)
     })
 })

@@ -72,6 +72,7 @@ async function save() {
     const requiresReconnect = Boolean(
         previous && (
             previous.working_directory !== trimmedDir
+            || previous.system_prompt !== systemPrompt.value
             || previous.provider !== provider.value
             || previous.model !== model.value
             || (previous.thinking_level ?? '') !== thinkingLevel.value

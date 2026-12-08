@@ -19,19 +19,7 @@ def _is_project_running(project: Project, agents: list[Agent]) -> bool:
     )
 
 
-async def _load_project_snapshot(project: Project) -> dict:
-    agents = (
-        await Agent.where("project_id", project.id)
-        .where_null("deleted_at")
-        .order_by("id", "asc")
-        .get()
-    )
-    tasks = (
-        await Task.where("project_id", project.id)
-        .where_null("deleted_at")
-        .order_by("id", "asc")
-        .get()
-    )
+def _build_project_snapshot(project: Project, agents: list[Agent], tasks: list[Task]) -> dict:
     running = _is_project_running(project, agents)
     active_agents = sum(1 for a in agents if getattr(a, "status", None) == "running")
     waiting_agents = sum(1 for a in agents if getattr(a, "status", None) == "waiting")
@@ -52,6 +40,49 @@ async def _load_project_snapshot(project: Project) -> dict:
         "in_review_tasks": in_review_tasks,
         "blocked_tasks": blocked_tasks,
     }
+
+
+async def _load_project_snapshot(project: Project) -> dict:
+    agents = (
+        await Agent.where("project_id", project.id)
+        .where_null("deleted_at")
+        .order_by("id", "asc")
+        .get()
+    )
+    tasks = (
+        await Task.where("project_id", project.id)
+        .where_null("deleted_at")
+        .order_by("id", "asc")
+        .get()
+    )
+    return _build_project_snapshot(project, agents, tasks)
+
+
+async def _load_all_project_snapshots(projects: list[Project]) -> list[dict]:
+    all_agents = (
+        await Agent.where_not_null("project_id")
+        .where_null("deleted_at")
+        .order_by("id", "asc")
+        .get()
+    )
+    all_tasks = await Task.where_null("deleted_at").order_by("id", "asc").get()
+
+    agents_by_project: dict[int, list[Agent]] = {}
+    for agent in all_agents:
+        agents_by_project.setdefault(agent.project_id, []).append(agent)
+
+    tasks_by_project: dict[int, list[Task]] = {}
+    for task in all_tasks:
+        tasks_by_project.setdefault(task.project_id, []).append(task)
+
+    return [
+        _build_project_snapshot(
+            project,
+            agents_by_project.get(project.id, []),
+            tasks_by_project.get(project.id, []),
+        )
+        for project in projects
+    ]
 
 
 async def _find_project(
@@ -93,7 +124,7 @@ class ListProjectsTool(Tool):
         if not projects:
             return Response.text("No projects registered in Keera.")
 
-        snapshots = [await _load_project_snapshot(project) for project in projects]
+        snapshots = await _load_all_project_snapshots(projects)
         running_count = sum(1 for s in snapshots if s["running"])
         idle_count = len(snapshots) - running_count
 
@@ -163,7 +194,7 @@ class GetGlobalStatusTool(Tool):
         if not projects:
             return Response.text("Global status: 0 projects registered in Keera.")
 
-        snapshots = [await _load_project_snapshot(project) for project in projects]
+        snapshots = await _load_all_project_snapshots(projects)
         running_projects = sum(1 for s in snapshots if s["running"])
         total_agents = sum(len(s["agents"]) for s in snapshots)
         active_agents = sum(s["active_agents"] for s in snapshots)

@@ -22,7 +22,15 @@ const terminalSlot = ref<HTMLElement | null>(null)
 const restarting = ref(false)
 
 watch(
-    [terminalSlot, () => current.value?.working_directory, () => current.value?.provider, () => current.value?.model],
+    [
+        terminalSlot,
+        () => current.value?.working_directory,
+        () => current.value?.system_prompt,
+        () => current.value?.provider,
+        () => current.value?.model,
+        () => current.value?.thinking_level,
+        () => current.value?.dangerously_skip_permissions,
+    ],
     ([slot], _prev, onCleanup) => {
         if (!slot) return
         layout.showEmTerminal(slot)

@@ -7,6 +7,7 @@ from fastapi.responses import JSONResponse
 
 from app.actions.agent_delete_action import AgentDeleteAction
 from app.controllers.agent_default_controller import _set_project_default
+from app.infrastructure.terminal.session_stopper import stop_agent_session  # noqa: F401
 from app.models.Agent import Agent
 from app.requests.agent_requests import AgentStoreRequest, AgentUpdateRequest
 from app.resources.agent_resource import AgentResource
@@ -120,29 +121,6 @@ async def destroy(request: Request, agent_id: int):
             "worktree_cleanup": worktree_cleanup,
         }
     )
-
-
-async def stop_agent_session(session_id: str | None) -> None:
-    """Disconnect an agent's terminal clients and kill every process its PTY started."""
-    if not session_id:
-        return
-
-    from fastapi_startkit.application import app
-
-    from app.terminal.readiness import claude_ready
-
-    conn_manager = app().make("connections")
-    bridge = conn_manager.get(session_id)
-    conn_manager.remove(session_id)
-    if bridge and bridge.websocket is not None:
-        try:
-            await bridge.websocket.close()
-        except Exception:
-            pass
-
-    claude_ready.pop(session_id, None)
-    # Terminal.aclose kills the PTY's process groups off the event loop.
-    await app().make("terminal").close(session_id)
 
 
 async def output(request: Request, agent_id: int):

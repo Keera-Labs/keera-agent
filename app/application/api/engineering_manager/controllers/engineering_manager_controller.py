@@ -10,6 +10,8 @@ from app.domain.agents.actions.engineering_manager_provision_action import (
 from app.domain.agents.actions.engineering_manager_update_action import (
     EngineeringManagerUpdateAction,
 )
+from app.infrastructure.services.engineering_manager_sync import EngineeringManagerDirectorySyncer
+from app.infrastructure.terminal.session_stopper import TerminalSessionStopper
 
 
 async def show() -> EngineeringManagerResource:
@@ -22,5 +24,7 @@ async def update(body: EngineeringManagerUpdateRequest) -> EngineeringManagerRes
     agent = await EngineeringManagerUpdateAction.prepare(
         changes=changes,
         create_directory=body.create_directory,
+        session_stopper=TerminalSessionStopper(),
+        directory_syncer=EngineeringManagerDirectorySyncer(),
     ).handle()
     return EngineeringManagerResource(agent)

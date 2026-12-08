@@ -1,8 +1,12 @@
+import asyncio
 import json
 import os
 import tempfile
 
 from app.actions.mcp_setting_write_action import MCP_KEY
+from app.domain.agents.actions.engineering_manager_provision_action import (
+    EngineeringManagerProvisionAction,
+)
 from app.domain.agents.constants.engineering_manager import ENGINEERING_MANAGER_AGENT_TYPE
 from app.models.Agent import Agent
 from tests.test_case import TestCase
@@ -35,6 +39,22 @@ class TestEngineeringManagerController(TestCase):
         agent = await Agent.find(attrs["id"])
         self.assertIsNone(agent.project_id)
         self.assertFalse(bool(agent.use_worktree))
+
+    async def test_concurrent_provisioning_creates_single_row(self):
+        results = await asyncio.gather(
+            EngineeringManagerProvisionAction.prepare().handle(),
+            EngineeringManagerProvisionAction.prepare().handle(),
+            EngineeringManagerProvisionAction.prepare().handle(),
+        )
+        ids = {agent.id for agent in results}
+        self.assertEqual(len(ids), 1)
+        count = (
+            await Agent.where_null("project_id")
+            .where("agent_type", ENGINEERING_MANAGER_AGENT_TYPE)
+            .where_null("deleted_at")
+            .count()
+        )
+        self.assertEqual(count, 1)
 
     async def test_update_persists_directory_instructions_provider_and_syncs_global_mcp(self):
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -85,6 +105,36 @@ class TestEngineeringManagerController(TestCase):
         self.assertEqual(response.status_code, 422)
         self.assertIn("error", response.json())
 
+    async def test_update_rejects_relative_directory(self):
+        response = await self.client.patch(
+            URL, json={"working_directory": "relative/em-dir", "create_directory": True}
+        )
+        self.assertEqual(response.status_code, 422)
+        self.assertIn("absolute", response.json()["error"].lower())
+
+    async def test_update_rejects_nonexistent_directory_when_create_directory_is_false(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            missing_dir = os.path.join(tmpdir, "does-not-exist")
+            response = await self.client.patch(
+                URL,
+                json={"working_directory": missing_dir, "create_directory": False},
+            )
+            self.assertEqual(response.status_code, 422)
+            self.assertIn("does not exist", response.json()["error"].lower())
+            self.assertFalse(os.path.exists(missing_dir))
+
+    async def test_update_rejects_directory_pointing_to_existing_file(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            file_path = os.path.join(tmpdir, "not-a-dir.txt")
+            with open(file_path, "w") as f:
+                f.write("content")
+            response = await self.client.patch(
+                URL,
+                json={"working_directory": file_path, "create_directory": True},
+            )
+            self.assertEqual(response.status_code, 422)
+            self.assertIn("file", response.json()["error"].lower())
+
     async def test_update_rejects_unconfigured_model(self):
         response = await self.client.patch(
             URL,
@@ -92,6 +142,22 @@ class TestEngineeringManagerController(TestCase):
         )
         self.assertEqual(response.status_code, 422)
         self.assertIn("error", response.json())
+
+    async def test_system_prompt_update_restarts_session_and_resets_status_to_idle(self):
+        em = (await self.get(URL)).json()["data"]["attributes"]
+        await Agent.where("id", em["id"]).update(
+            {"session_id": "live-em-session", "status": "running"}
+        )
+
+        response = await self.client.patch(
+            URL,
+            json={"system_prompt": "Updated global instructions."},
+        )
+        self.assertEqual(response.status_code, 200)
+        attrs = response.json()["data"]["attributes"]
+        self.assertEqual(attrs["system_prompt"], "Updated global instructions.")
+        self.assertIsNone(attrs["session_id"])
+        self.assertEqual(attrs["status"], "idle")
 
     async def test_restart_endpoint_returns_engineering_manager(self):
         response = await self.client.post(f"{URL}/restart")
@@ -110,7 +176,9 @@ class TestEngineeringManagerController(TestCase):
         self.assertEqual(payload["component"], "EngineeringManager")
         self.assertIn("engineering_manager", payload["props"])
 
-    async def test_hook_events_update_global_engineering_manager_status(self):
+    async def test_hook_events_update_global_engineering_manager_status_and_stop_marks_waiting(
+        self,
+    ):
         em = (await self.get(URL)).json()["data"]["attributes"]
         agent_id = em["id"]
 
@@ -130,3 +198,7 @@ class TestEngineeringManagerController(TestCase):
             json={"cwd": "/tmp"},
         )
         self.assertEqual(stop_res.status_code, 200)
+
+        await asyncio.sleep(0.05)
+        after_stop = (await self.get(URL)).json()["data"]["attributes"]
+        self.assertEqual(after_stop["status"], "waiting")
