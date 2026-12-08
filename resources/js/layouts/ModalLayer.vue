@@ -8,6 +8,7 @@ import ProjectSearchModal from '@/components/modals/ProjectSearchModal.vue'
 import SystemPromptModal from '@/components/modals/SystemPromptModal.vue'
 import CommandEditorModal from '@/layouts/right-panel/commands/CommandEditorModal.vue'
 import SettingsModal from '@/layouts/settings/SettingsModal.vue'
+import { EngineeringManagerSettingsModal } from '@/pages/engineering-manager/index'
 import useAllProjects from '@/queries/allProjectsQuery'
 import { PROJECTS_QUERY_KEY } from '@/queries/projectsQuery'
 import { useAppLayoutStore } from '@/stores/appLayoutStore'
@@ -16,6 +17,7 @@ import { useWorkspaceStore } from '@/stores/workspaceStore'
 const layout = useAppLayoutStore()
 const {
     showProjectSearch,
+    showEngineeringManagerSettings,
     settingsSection,
     systemPromptProject,
     permissionsProject,
@@ -44,6 +46,10 @@ function refreshProjects() {
         @deleted="onWorkspaceDeleted"
     />
     <SettingsModal v-if="settingsSection" />
+    <EngineeringManagerSettingsModal
+        v-if="showEngineeringManagerSettings"
+        @close="showEngineeringManagerSettings = false"
+    />
     <SystemPromptModal
         v-if="systemPromptProject"
         :key="systemPromptProject.id"

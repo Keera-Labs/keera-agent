@@ -45,10 +45,6 @@ def utc_now() -> str:
 
 
 async def notify_agent_status(agent: Agent, status: str, attention_kind: str | None = None) -> None:
-    """Tell open frontend terminals of the agent's project to refresh agent statuses."""
-    project = await Project.find(agent.project_id)
-    if not project:
-        return
     conn_manager: ConnectionManager = app().make("connections")
     payload = json.dumps(
         {
@@ -58,6 +54,28 @@ async def notify_agent_status(agent: Agent, status: str, attention_kind: str | N
             "attention_kind": attention_kind,
         }
     )
+    if agent.project_id is None:
+        bridges = []
+        session_id = getattr(agent, "session_id", None)
+        if session_id:
+            bridge = conn_manager.get(session_id)
+            if bridge:
+                bridges.append(bridge)
+        working_dir = getattr(agent, "working_directory", None)
+        if working_dir:
+            for bridge in conn_manager.all_for_cwd(os.path.expanduser(working_dir)):
+                if bridge not in bridges:
+                    bridges.append(bridge)
+        for bridge in bridges:
+            try:
+                await bridge.write(payload)
+            except Exception:
+                pass
+        return
+
+    project = await Project.find(agent.project_id)
+    if not project:
+        return
     for bridge in conn_manager.all_for_cwd(os.path.expanduser(project.path)):
         try:
             await bridge.write(payload)

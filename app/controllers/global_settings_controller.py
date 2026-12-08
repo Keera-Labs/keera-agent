@@ -1,198 +1,34 @@
 """Global application settings — stored in the global_settings DB table."""
 
-import json
-
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
 from app.ai import providers
 from app.constant.complexity import TaskComplexity
-from app.models.GlobalSettings import GlobalSettings
+from app.domain.settings.services.global_settings_service import (
+    DEFAULT_SETTINGS,
+    PROVIDER_DISTRIBUTION_MODES,
+    complexity_model,
+    complexity_thinking_level,
+    provider_model_is_configured,
+    read_global_settings,
+    thinking_level_error,
+    write_global_setting,
+)
 from app.requests.global_settings_request import GlobalSettingsUpdateRequest
 
-DEFAULT_SETTINGS: dict = {
-    "max_agents_per_project": 10,
-    "provider_models": {
-        provider.slug: list(provider.default_models) for provider in providers.all()
-    },
-    "default_provider": "codex",
-    "enforce_default_provider": False,
-    "provider_distribution": "default",
-    "distribution_providers": [provider.slug for provider in providers.all()],
-}
-
-
-PROVIDER_DISTRIBUTION_MODES = ("default", "even")
-
-
-def _load_json(value):
-    try:
-        return json.loads(value)
-    except (TypeError, ValueError):
-        return None
-
-
-def _resolve_complexity_models(
-    saved: dict, provider_models: dict[str, list[str]]
-) -> dict[str, dict[str, str]]:
-    """Saved choice per provider/tier, else the built-in default, else the first configured model.
-
-    A choice is only honoured while its model is still configured for that
-    provider, so removing a model from the list never leaves a tier pointing
-    at a model agent creation would reject.
-    """
-    resolved: dict[str, dict[str, str]] = {}
-    for provider in providers.all():
-        configured = provider_models.get(provider.slug, [])
-        chosen = saved.get(provider.slug) if isinstance(saved.get(provider.slug), dict) else {}
-        tiers: dict[str, str] = {}
-        for complexity in TaskComplexity:
-            default = complexity.model(provider.slug)
-            for candidate in (chosen.get(complexity.value), default, *configured[:1]):
-                if candidate in configured:
-                    tiers[complexity.value] = candidate
-                    break
-            else:
-                tiers[complexity.value] = default
-        resolved[provider.slug] = tiers
-    return resolved
-
-
-def _resolve_complexity_thinking_levels(saved: dict) -> dict[str, dict[str, str | None]]:
-    resolved: dict[str, dict[str, str | None]] = {}
-    for provider in providers.all():
-        chosen = saved.get(provider.slug) if isinstance(saved.get(provider.slug), dict) else {}
-        resolved[provider.slug] = {
-            complexity.value: (
-                chosen.get(complexity.value)
-                if chosen.get(complexity.value) in provider.thinking_levels
-                else None
-            )
-            for complexity in TaskComplexity
-        }
-    return resolved
-
-
-def _provider_payload(model_settings: dict[str, list[str]]) -> list[dict]:
-    return [
-        {
-            "slug": provider.slug,
-            "name": provider.display_name,
-            "models": model_settings.get(provider.slug, list(provider.default_models)),
-            "thinking_levels": list(provider.thinking_levels),
-        }
-        for provider in providers.all()
-    ]
-
-
-async def read_global_settings() -> dict:
-    """Return current global settings merged with defaults for any missing keys."""
-    rows = await GlobalSettings.all()
-    result = {
-        "max_agents_per_project": DEFAULT_SETTINGS["max_agents_per_project"],
-        "provider_models": dict(DEFAULT_SETTINGS["provider_models"]),
-        "default_provider": DEFAULT_SETTINGS["default_provider"],
-        "enforce_default_provider": DEFAULT_SETTINGS["enforce_default_provider"],
-        "provider_distribution": DEFAULT_SETTINGS["provider_distribution"],
-        "distribution_providers": list(DEFAULT_SETTINGS["distribution_providers"]),
-    }
-    saved_complexity_models: dict = {}
-    saved_thinking_levels: dict = {}
-    for row in rows:
-        key = row.key
-        if key == "max_agents_per_project":
-            try:
-                result[key] = int(row.value)
-            except (TypeError, ValueError):
-                pass
-        elif key == "provider_models":
-            try:
-                stored = json.loads(row.value)
-                if isinstance(stored, dict):
-                    result[key] = {
-                        **result[key],
-                        **{
-                            slug: models
-                            for slug, models in stored.items()
-                            if isinstance(slug, str)
-                            and isinstance(models, list)
-                            and all(isinstance(model, str) for model in models)
-                        },
-                    }
-            except (TypeError, ValueError, json.JSONDecodeError):
-                pass
-        elif key == "default_provider":
-            if row.value in {provider.slug for provider in providers.all()}:
-                result[key] = row.value
-        elif key == "enforce_default_provider":
-            result[key] = row.value.lower() == "true"
-        elif key == "provider_distribution":
-            if row.value in PROVIDER_DISTRIBUTION_MODES:
-                result[key] = row.value
-        elif key == "distribution_providers":
-            stored = _load_json(row.value)
-            if isinstance(stored, list):
-                result[key] = [
-                    provider.slug for provider in providers.all() if provider.slug in stored
-                ]
-        elif key == "complexity_models":
-            stored = _load_json(row.value)
-            if isinstance(stored, dict):
-                saved_complexity_models = stored
-        elif key == "complexity_thinking_levels":
-            stored = _load_json(row.value)
-            if isinstance(stored, dict):
-                saved_thinking_levels = stored
-    result["providers"] = _provider_payload(result["provider_models"])
-    result["complexity_models"] = _resolve_complexity_models(
-        saved_complexity_models, result["provider_models"]
-    )
-    result["complexity_thinking_levels"] = _resolve_complexity_thinking_levels(
-        saved_thinking_levels
-    )
-    return result
-
-
-async def write_global_setting(key: str, value) -> None:
-    """Upsert a single setting by key."""
-    existing = await GlobalSettings.where("key", key).first()
-    if existing:
-        existing.value = json.dumps(value) if isinstance(value, (dict, list)) else str(value)
-        await existing.save()
-    else:
-        stored = json.dumps(value) if isinstance(value, (dict, list)) else str(value)
-        await GlobalSettings.create({"key": key, "value": stored})
-
-
-async def provider_model_is_configured(provider: str, model: str) -> bool:
-    try:
-        providers.get(provider)
-    except ValueError:
-        return False
-    settings = await read_global_settings()
-    return model in settings["provider_models"].get(provider, [])
-
-
-async def complexity_model(provider: str, complexity: TaskComplexity) -> str:
-    settings = await read_global_settings()
-    return settings["complexity_models"][provider][TaskComplexity(complexity).value]
-
-
-async def complexity_thinking_level(provider: str, complexity: TaskComplexity) -> str | None:
-    settings = await read_global_settings()
-    return settings["complexity_thinking_levels"][provider][TaskComplexity(complexity).value]
-
-
-def thinking_level_error(provider: str, level: str | None) -> str | None:
-    if level is None:
-        return None
-    supported = providers.get(provider).thinking_levels
-    if level not in supported:
-        return (
-            f"Thinking level '{level}' is not supported by {provider}; "
-            f"allowed: {', '.join(supported)}"
-        )
-    return None
+__all__ = [
+    "DEFAULT_SETTINGS",
+    "PROVIDER_DISTRIBUTION_MODES",
+    "complexity_model",
+    "complexity_thinking_level",
+    "provider_model_is_configured",
+    "read_global_settings",
+    "thinking_level_error",
+    "write_global_setting",
+    "get_global_settings",
+    "update_global_settings",
+]
 
 
 async def get_global_settings(request: Request):

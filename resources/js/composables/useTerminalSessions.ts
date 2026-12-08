@@ -68,6 +68,9 @@ const sessions = new Map<number, Session>()
 const agentSessions = new Map<number, Session>()
 const containerRefs = new Map<number, HTMLElement | null>()
 const agentContainerRefs = new Map<number, HTMLElement | null>()
+let emSession: Session | null = null
+let emContainerRef: HTMLElement | null = null
+const emSessionRevision = ref(0)
 
 const claudeStatus = reactive<Record<number, ClaudeStatus>>({})
 const lastActivity = reactive<Record<number, string>>({})
@@ -77,7 +80,7 @@ const sessionStart = reactive<Record<number, Date>>({})
 const liveSessionCount = ref(0)
 
 function syncLiveSessionCount() {
-    liveSessionCount.value = sessions.size + agentSessions.size
+    liveSessionCount.value = sessions.size + agentSessions.size + (emSession ? 1 : 0)
 }
 
 // Agents whose pending question has already chimed; a later status push for the agent
@@ -116,7 +119,8 @@ export async function applyTerminalFont(font: TerminalFont) {
     await document.fonts.load(`${font.fontSize}px ${font.fontFamily}`).catch(() => {})
     // A newer font was applied while this one was loading.
     if (terminalFont !== font) return
-    for (const { term, fitAddon } of [...sessions.values(), ...agentSessions.values()]) {
+    const allSessions = [...sessions.values(), ...agentSessions.values(), ...(emSession ? [emSession] : [])]
+    for (const { term, fitAddon } of allSessions) {
         term.options.fontFamily = font.fontFamily
         term.options.fontSize = font.fontSize
         fitAddon.fit()
@@ -221,7 +225,7 @@ export function socketMessageHandler(getSession: () => Pick<Session, 'term' | 'w
     }
 }
 
-function connectTerminal(container: HTMLElement, project: Project, agentId: number, handlers: ConnectHandlers): Session {
+function connectTerminalUrl(container: HTMLElement, wsUrl: string, handlers: ConnectHandlers): Session {
     const term = makeTerminal()
     const fitAddon = new FitAddon()
     term.loadAddon(fitAddon)
@@ -236,8 +240,7 @@ function connectTerminal(container: HTMLElement, project: Project, agentId: numb
         textarea.setAttribute('spellcheck', 'false')
     }
 
-    const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
-    const ws = new WebSocket(`${protocol}//${location.host}/${project.slug}/ws?agent_id=${agentId}`)
+    const ws = new WebSocket(wsUrl)
     ws.binaryType = 'arraybuffer'
     ws.onopen = () => {
         reportSize(session)
@@ -259,6 +262,11 @@ function connectTerminal(container: HTMLElement, project: Project, agentId: numb
 
     const session: Session = { term, ws, fitAddon, observer }
     return session
+}
+
+function connectTerminal(container: HTMLElement, project: Project, agentId: number, handlers: ConnectHandlers): Session {
+    const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
+    return connectTerminalUrl(container, `${protocol}//${location.host}/${project.slug}/ws?agent_id=${agentId}`, handlers)
 }
 
 export interface UseTerminalSessionsParams {
@@ -386,6 +394,78 @@ export function useTerminalSessions(params: UseTerminalSessionsParams) {
         agentContainerRefs.set(agentId, el)
     }
 
+    function launchEmSession(focus: boolean = true) {
+        if (!emContainerRef) return
+        if (emSession) {
+            if (focus) requestAnimationFrame(() => { emSession?.fitAddon.fit(); if (emSession) reportSize(emSession); emSession?.term.focus() })
+            return
+        }
+        requestAnimationFrame(() => {
+            if (emSession || !emContainerRef) return
+            const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
+            const session = connectTerminalUrl(emContainerRef, `${protocol}//${location.host}/engineering-manager/ws`, {
+                onEvent: event => {
+                    if (event.type === 'agent_status' || event.type === 'claude_stopped') {
+                        params.onAgentStatus()
+                        if (event.type === 'agent_status') chimeOnNewQuestion(event)
+                    }
+                },
+            })
+            session.term.attachCustomKeyEventHandler(e => {
+                if (e.key === 'Enter' && e.ctrlKey && e.type === 'keydown') {
+                    sendIfOpen(session.ws, '\n')
+                    return false
+                }
+                return true
+            })
+            if (focus) session.term.focus()
+            emSession = session
+            syncLiveSessionCount()
+        })
+    }
+
+    function setEmContainer(el: HTMLElement | null) {
+        emContainerRef = el
+    }
+
+    function showEmTerminal(slot: HTMLElement) {
+        emContainerRef = slot
+        if (!emSession) {
+            launchEmSession(true)
+            return
+        }
+        attachTerminal(emSession.term, slot)
+        emSession.observer.disconnect()
+        emSession.observer.observe(slot)
+        requestAnimationFrame(() => {
+            if (!emSession) return
+            emSession.fitAddon.fit()
+            reportSize(emSession)
+            emSession.term.focus()
+        })
+    }
+
+    function parkEmTerminal(holder: HTMLElement | null) {
+        if (!holder) return
+        emContainerRef = holder
+        if (!emSession) return
+        emSession.observer.disconnect()
+        attachTerminal(emSession.term, holder)
+        reportSize(emSession)
+    }
+
+    function disposeEmSession() {
+        if (!emSession) return
+        disposeSession(emSession)
+        emSession = null
+        syncLiveSessionCount()
+        emSessionRevision.value += 1
+    }
+
+    function restartEmTerminal() {
+        if (emSession) sendIfOpen(emSession.ws, JSON.stringify({ type: 'restart_cli' }))
+    }
+
     async function uploadImage(file: File) {
         const project = activeProject.value
         if (!project || !file.type.startsWith('image/')) return
@@ -435,6 +515,7 @@ export function useTerminalSessions(params: UseTerminalSessionsParams) {
     function reportAllSizes() {
         sessions.forEach(reportSize)
         agentSessions.forEach(reportSize)
+        if (emSession) reportSize(emSession)
     }
     document.addEventListener('visibilitychange', reportAllSizes)
 
@@ -446,6 +527,7 @@ export function useTerminalSessions(params: UseTerminalSessionsParams) {
         sessions.forEach(disposeSession)
         sessions.clear()
         disposeAgentSessions()
+        disposeEmSession()
     })
 
     return {
@@ -454,8 +536,14 @@ export function useTerminalSessions(params: UseTerminalSessionsParams) {
         containerRefs,
         agentContainerRefs,
         liveSessionCount,
+        emSessionRevision,
         setContainer,
         setAgentContainer,
+        setEmContainer,
+        showEmTerminal,
+        parkEmTerminal,
+        disposeEmSession,
+        restartEmTerminal,
         launchAgentSession,
         disposeAgentSession,
         disposePmSession,

@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { router, usePage } from '@inertiajs/vue3'
-import { Inbox } from '@lucide/vue'
+import { Inbox, Settings2, Sparkles } from '@lucide/vue'
 import { storeToRefs } from 'pinia'
 import { computed, onBeforeUnmount, ref } from 'vue'
 import keeraIcon from '../../../icons/keera-icon.svg'
 import ProjectCreateModal from '@/components/project/ProjectCreateModal.vue'
+import AgentStatusIndicator from '@/components/ui/AgentStatusIndicator.vue'
 import Icon from '@/components/ui/Icon.vue'
 import { useInboxQuestions } from '@/queries/agentQuestionsQuery'
 import { useAgentSummaries, type AgentSummary } from '@/queries/agentSummariesQuery'
+import { useEngineeringManager } from '@/queries/engineeringManagerQuery'
 import useProjects from '@/queries/projectsQuery'
 import { useAppLayoutStore } from '@/stores/appLayoutStore'
 import { useProjectStore } from '@/stores/projectStore'
@@ -49,7 +51,9 @@ function selectAgent(project: Project, agent: AgentSummary) {
 const isSettingsOpen = computed(() => settingsSection.value !== null)
 const isTasksPage = computed(() => page.component === 'Tasks')
 const isInboxPage = computed(() => page.component === 'Inbox')
+const isEngineeringManagerPage = computed(() => page.component === 'EngineeringManager')
 const { questions: pendingQuestions } = useInboxQuestions('pending')
+const { engineeringManager } = useEngineeringManager()
 
 function openTasks() {
     const project = activeProject.value
@@ -142,6 +146,46 @@ const iconButtonClass = 'shrink-0 flex items-center justify-center w-6 h-6 round
         </div>
 
         <div class="flex-1 overflow-y-auto min-h-0 px-2.5 pb-3">
+            <div data-testid="section-engineering-manager" class="flex items-center h-7 pl-2.5 pr-1 mt-3 mb-1.5">
+                <span class="flex-1 text-zinc-500 text-ui-11 font-semibold uppercase tracking-[0.08em]">Engineering Manager</span>
+                <button
+                    type="button"
+                    data-testid="configure-engineering-manager"
+                    title="Configure Engineering Manager"
+                    aria-label="Configure Engineering Manager"
+                    :class="iconButtonClass"
+                    @click="layout.showEngineeringManagerSettings = true"
+                >
+                    <Settings2 :size="13" />
+                </button>
+            </div>
+
+            <button
+                type="button"
+                data-testid="engineering-manager-item"
+                :aria-current="isEngineeringManagerPage ? 'page' : undefined"
+                :class="[
+                    'w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl border text-left cursor-pointer transition-colors duration-100',
+                    isEngineeringManagerPage
+                        ? 'bg-indigo-50/80 border-indigo-200 ring-1 ring-indigo-300/60 text-zinc-900'
+                        : 'bg-surface border-stroke text-zinc-800 hover:bg-black/[0.03]',
+                ]"
+                @click="router.visit('/engineering-manager')"
+            >
+                <span class="w-7 h-7 rounded-lg shrink-0 flex items-center justify-center bg-indigo-600 text-white">
+                    <Sparkles :size="14" />
+                </span>
+                <span class="min-w-0 flex-1 flex flex-col">
+                    <span class="text-ui-13 font-medium truncate leading-tight">
+                        {{ engineeringManager?.name ?? 'Engineering Manager' }}
+                    </span>
+                    <span class="text-ui-11 text-zinc-500 truncate leading-tight mt-0.5">
+                        {{ engineeringManager ? `${engineeringManager.provider} · ${engineeringManager.model}` : 'Global agent' }}
+                    </span>
+                </span>
+                <AgentStatusIndicator :status="engineeringManager?.status ?? 'idle'" :size="12" />
+            </button>
+
             <div data-testid="section-projects" class="flex items-center h-7 pl-2.5 pr-1 mt-3 mb-1.5">
                 <span class="flex-1 text-zinc-500 text-ui-11 font-semibold uppercase tracking-[0.08em]">Projects</span>
                 <ProjectCreateModal :default-workspace-id="currentWorkspaceId">
