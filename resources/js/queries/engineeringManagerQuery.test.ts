@@ -93,4 +93,35 @@ describe('useEngineeringManager', () => {
         expect(api.engineeringManager.value?.working_directory).toBe('/tmp/em-custom')
         expect(api.engineeringManager.value?.system_prompt).toBe('Keep memories in MEMORY.md')
     })
+
+    it('surfaces the server error message when PATCH returns 422', async () => {
+        requestMock.mockImplementation(async (req: { method: string }) => {
+            if (req.method === 'patch') {
+                return jsonResponse(
+                    {
+                        error: 'Working directory must be an absolute path.',
+                        errors: { error: 'Working directory must be an absolute path.' },
+                    },
+                    422,
+                )
+            }
+            return jsonResponse({ data: { id: '1', type: 'engineering_manager', attributes: emAttributes } })
+        })
+
+        let api!: ReturnType<typeof useEngineeringManager>
+        const Host = defineComponent({
+            setup() {
+                api = useEngineeringManager()
+                return () => null
+            },
+        })
+        wrapper = mount(Host, {
+            global: { plugins: [createPinia(), PiniaColada] },
+        })
+        await flushPromises()
+
+        await expect(
+            api.update.mutateAsync({ working_directory: 'relative/path' }),
+        ).rejects.toThrow('Working directory must be an absolute path.')
+    })
 })

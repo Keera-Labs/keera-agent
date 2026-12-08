@@ -261,6 +261,7 @@ export const useAppLayoutStore = defineStore('appLayout', () => {
         containerRefs: markRaw(terminals.containerRefs),
         agentContainerRefs: markRaw(terminals.agentContainerRefs),
         liveSessionCount: terminals.liveSessionCount,
+        emSessionRevision: terminals.emSessionRevision,
         setContainer: terminals.setContainer,
         setAgentContainer: terminals.setAgentContainer,
         launchAgentSession: terminals.launchAgentSession,

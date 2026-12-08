@@ -65,6 +65,26 @@ export function normalizeEngineeringManager(payload: EngineeringManagerResponse)
     }
 }
 
+function extractServerError(err: unknown): string | null {
+    if (!err || typeof err !== 'object') return null
+    const record = err as Record<string, unknown>
+    if (typeof record.error === 'string' && record.error.trim()) return record.error
+    const response = record.response as Record<string, unknown> | undefined
+    const rawData = response?.data
+    if (typeof rawData === 'string') {
+        try {
+            const parsed = JSON.parse(rawData) as Record<string, unknown>
+            if (typeof parsed?.error === 'string' && parsed.error.trim()) return parsed.error
+        } catch {
+            return null
+        }
+    } else if (rawData && typeof rawData === 'object') {
+        const dataRecord = rawData as Record<string, unknown>
+        if (typeof dataRecord.error === 'string' && dataRecord.error.trim()) return dataRecord.error
+    }
+    return null
+}
+
 export function useEngineeringManager() {
     const queryCache = useQueryCache()
     const fetchRequest = useHttp<Record<string, never>, EngineeringManagerResponse>()
@@ -92,15 +112,19 @@ export function useEngineeringManager() {
     const update = useMutation({
         mutation: async (payload: EngineeringManagerUpdatePayload) => {
             Object.assign(updateRequest, payload)
-            const response = await updateRequest.transform(() => payload).patch('/api/engineering-manager', {
-                onError: errors => {
-                    const message = typeof errors?.error === 'string'
-                        ? errors.error
-                        : 'Failed to update Engineering Manager settings'
-                    throw new Error(message, { cause: errors })
-                },
-            })
-            return normalizeEngineeringManager(response)
+            try {
+                const response = await updateRequest.transform(() => payload).patch('/api/engineering-manager', {
+                    onError: errors => {
+                        const message = extractServerError(errors) ?? 'Failed to update Engineering Manager settings'
+                        throw new Error(message, { cause: errors })
+                    },
+                })
+                return normalizeEngineeringManager(response)
+            } catch (err) {
+                const message = extractServerError(err)
+                if (message) throw new Error(message, { cause: err })
+                throw err
+            }
         },
         onSuccess: data => {
             queryCache.setQueryData(ENGINEERING_MANAGER_QUERY_KEY, data)

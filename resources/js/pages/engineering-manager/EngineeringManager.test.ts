@@ -73,7 +73,10 @@ vi.mock('@xterm/xterm', () => ({
         onResize() {}
         focus() {}
         attachCustomKeyEventHandler() {}
-        dispose() {}
+        dispose() {
+            this.element?.remove()
+            this.element = null
+        }
     },
 }))
 
@@ -109,6 +112,7 @@ let currentEm = {
 }
 
 let wrapper: VueWrapper | undefined
+let wsUrls: string[] = []
 
 async function mountPage() {
     const pinia = createPinia()
@@ -127,6 +131,7 @@ async function mountPage() {
 }
 
 beforeEach(() => {
+    wsUrls = []
     getMock.mockReset()
     patchMock.mockReset()
     postMock.mockReset()
@@ -145,6 +150,9 @@ beforeEach(() => {
     vi.stubGlobal('WebSocket', class {
         readyState = 1
         binaryType = 'arraybuffer'
+        constructor(url: string) {
+            wsUrls.push(url)
+        }
         send() {}
         close() {}
     })
@@ -160,6 +168,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+    useAppLayoutStore().disposeEmSession()
     wrapper?.unmount()
     wrapper = undefined
     vi.unstubAllGlobals()
@@ -222,10 +231,11 @@ describe('EngineeringManager page and settings modal', () => {
         expect(postMock).toHaveBeenCalledWith('/api/engineering-manager/restart')
     })
 
-    it('re-attaches the terminal when thinking_level or skip permissions changes', async () => {
+    it('opens a new WebSocket and re-attaches the terminal when settings change', async () => {
         const w = await mountPage()
         const slot = w.get('[data-testid="engineering-manager-terminal"]').element
-        expect(slot.children.length).toBeGreaterThan(0)
+        expect(slot.children.length).toBe(1)
+        expect(wsUrls).toHaveLength(1)
 
         await w.get('[data-testid="em-configure-button"]').trigger('click')
         await flushPromises()
@@ -237,6 +247,8 @@ describe('EngineeringManager page and settings modal', () => {
         form.dispatchEvent(new Event('submit'))
         await flushPromises()
 
-        expect(slot.children.length).toBeGreaterThan(0)
+        expect(wsUrls).toHaveLength(2)
+        expect(wsUrls[1]).toContain('/engineering-manager/ws')
+        expect(slot.children.length).toBe(1)
     })
 })

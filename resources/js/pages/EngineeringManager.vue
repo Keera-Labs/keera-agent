@@ -22,15 +22,7 @@ const terminalSlot = ref<HTMLElement | null>(null)
 const restarting = ref(false)
 
 watch(
-    [
-        terminalSlot,
-        () => current.value?.working_directory,
-        () => current.value?.system_prompt,
-        () => current.value?.provider,
-        () => current.value?.model,
-        () => current.value?.thinking_level,
-        () => current.value?.dangerously_skip_permissions,
-    ],
+    [terminalSlot, () => layout.emSessionRevision],
     ([slot], _prev, onCleanup) => {
         if (!slot) return
         layout.showEmTerminal(slot)
@@ -44,9 +36,6 @@ async function handleRestart() {
     try {
         await restart.mutateAsync()
         layout.disposeEmSession()
-        if (terminalSlot.value) {
-            layout.showEmTerminal(terminalSlot.value)
-        }
         toast.show('Engineering Manager restarted')
     } finally {
         restarting.value = false

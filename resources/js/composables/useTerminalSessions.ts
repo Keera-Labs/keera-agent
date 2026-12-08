@@ -70,6 +70,7 @@ const containerRefs = new Map<number, HTMLElement | null>()
 const agentContainerRefs = new Map<number, HTMLElement | null>()
 let emSession: Session | null = null
 let emContainerRef: HTMLElement | null = null
+const emSessionRevision = ref(0)
 
 const claudeStatus = reactive<Record<number, ClaudeStatus>>({})
 const lastActivity = reactive<Record<number, string>>({})
@@ -458,6 +459,7 @@ export function useTerminalSessions(params: UseTerminalSessionsParams) {
         disposeSession(emSession)
         emSession = null
         syncLiveSessionCount()
+        emSessionRevision.value += 1
     }
 
     function restartEmTerminal() {
@@ -534,6 +536,7 @@ export function useTerminalSessions(params: UseTerminalSessionsParams) {
         containerRefs,
         agentContainerRefs,
         liveSessionCount,
+        emSessionRevision,
         setContainer,
         setAgentContainer,
         setEmContainer,

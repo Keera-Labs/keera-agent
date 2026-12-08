@@ -33,7 +33,8 @@ async def agent_question_invalid_answer_handler(
 async def engineering_manager_validation_handler(
     request: Request, exc: EngineeringManagerValidationError
 ) -> JSONResponse:
-    return JSONResponse({"error": str(exc)}, status_code=422)
+    message = str(exc)
+    return JSONResponse({"error": message, "errors": {"error": message}}, status_code=422)
 
 
 def register_exception_handlers(app) -> None:
