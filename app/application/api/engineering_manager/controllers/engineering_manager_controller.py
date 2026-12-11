@@ -10,6 +10,7 @@ from app.domain.agents.actions.engineering_manager_provision_action import (
 from app.domain.agents.actions.engineering_manager_update_action import (
     EngineeringManagerUpdateAction,
 )
+from app.events.sidebar_events import SidebarScope, broadcast_sidebar_changed
 from app.infrastructure.services.engineering_manager_sync import EngineeringManagerDirectorySyncer
 from app.infrastructure.terminal.session_stopper import TerminalSessionStopper
 
@@ -27,4 +28,5 @@ async def update(body: EngineeringManagerUpdateRequest) -> EngineeringManagerRes
         session_stopper=TerminalSessionStopper(),
         directory_syncer=EngineeringManagerDirectorySyncer(),
     ).handle()
+    await broadcast_sidebar_changed(SidebarScope.ENGINEERING_MANAGER)
     return EngineeringManagerResource(agent)

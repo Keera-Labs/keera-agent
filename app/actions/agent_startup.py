@@ -4,6 +4,7 @@ import os
 
 from fastapi_startkit.application import app
 
+from app.actions.agent_status_action import broadcast_sidebar_agent_change
 from app.models.Agent import Agent
 from app.models.Project import Project
 
@@ -34,6 +35,8 @@ async def notify_startup_blocked(agent_id: int, prompt: str | None) -> None:
     await Agent.where("id", agent_id).update({"current_activity": activity})
 
     agent = await Agent.find(agent_id)
+    if agent:
+        await broadcast_sidebar_agent_change(agent)
     project = await Project.find(agent.project_id) if agent else None
     bridge = (
         app().make("connections").find_by_cwd(os.path.expanduser(project.path)) if project else None

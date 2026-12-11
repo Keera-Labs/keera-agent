@@ -1,6 +1,7 @@
 import asyncio
 import os
 
+from app.actions.agent_status_action import broadcast_sidebar_agent_change
 from app.actions.relay_delivery import claim_relay_message, relay_text, unclaim_relay_message
 from app.actions.terminal_write_action import TerminalWriteAction
 from app.models.Agent import Agent
@@ -31,6 +32,8 @@ class AgentMessageSendAction:
                 "status": "pending",
             }
         )
+
+        await broadcast_sidebar_agent_change(self.to_agent)
 
         text = relay_text(self.from_agent.name, self.content)
         terminal = TerminalWriteAction.prepare(self.to_agent.session_id, text).resolve_terminal()

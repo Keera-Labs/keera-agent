@@ -3,7 +3,7 @@ import json as _json
 
 from fastapi_startkit.support import Str
 
-from app.actions.agent_status_action import utc_now
+from app.actions.agent_status_action import broadcast_sidebar_agent_change, utc_now
 from app.actions.provider_distribution_action import ProviderDistributionAction
 from app.models.Agent import Agent
 from app.requests.agent_requests import AgentStoreRequest
@@ -123,4 +123,6 @@ class AgentCreateAction:
         if req.orchestrator_id is not None:
             record["orchestrator_id"] = req.orchestrator_id
 
-        return await Agent.create(record)
+        agent = await Agent.create(record)
+        await broadcast_sidebar_agent_change(agent)
+        return agent

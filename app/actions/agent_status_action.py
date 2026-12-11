@@ -5,6 +5,7 @@ import re
 
 from fastapi_startkit.application import app
 
+from app.events.sidebar_events import SidebarScope, broadcast_sidebar_changed
 from app.models.Agent import Agent
 from app.models.Project import Project
 from app.terminal.connection_manager import ConnectionManager
@@ -38,6 +39,11 @@ async def find_hook_agent(header: str | None, cwd: str | None = None) -> Agent |
     return await live_agent(agent_id).first()
 
 
+async def broadcast_sidebar_agent_change(agent: Agent) -> None:
+    scope = SidebarScope.ENGINEERING_MANAGER if agent.project_id is None else SidebarScope.AGENTS
+    await broadcast_sidebar_changed(scope, agent.project_id)
+
+
 def utc_now() -> str:
     # Builder updates skip the timestamp observer; the sidebar reads updated_at as the
     # agent's last activity.
@@ -45,6 +51,7 @@ def utc_now() -> str:
 
 
 async def notify_agent_status(agent: Agent, status: str, attention_kind: str | None = None) -> None:
+    await broadcast_sidebar_agent_change(agent)
     conn_manager: ConnectionManager = app().make("connections")
     payload = json.dumps(
         {

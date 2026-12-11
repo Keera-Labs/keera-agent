@@ -9,6 +9,7 @@ from app.actions.agent_status_action import (
     utc_now,
 )
 from app.actions.terminal_write_action import TerminalWriteAction
+from app.events.sidebar_events import SidebarScope, broadcast_sidebar_changed
 from app.exceptions.agent_question_conflict_error import AgentQuestionConflictError
 from app.exceptions.agent_question_invalid_answer_error import AgentQuestionInvalidAnswerError
 from app.models.Agent import Agent
@@ -86,6 +87,7 @@ class AgentQuestionAnswerAction:
                 "updated_at": utc_now(),
             }
         )
+        await broadcast_sidebar_changed(SidebarScope.INBOX)
 
     def _permission_choice(self) -> str | None:
         return next((choice for choice in self.choices if choice in PERMISSION_CHOICES), None)

@@ -6,6 +6,7 @@ import time
 from collections.abc import Callable
 
 from app.actions.agent_startup import wait_for_agent_cli
+from app.actions.agent_status_action import broadcast_sidebar_agent_change
 from app.actions.relay_delivery import deliver_pending_relay_messages
 from app.models.Agent import Agent
 from app.terminal.readiness import claude_ready, is_cli_ready, mark_booting
@@ -132,6 +133,7 @@ class CliSupervisor:
                     activity = "CLI keeps exiting; use Restart to relaunch it"
                     logger.warning("Agent %s: %s", self.agent_id, activity)
                     await Agent.where("id", self.agent_id).update({"current_activity": activity})
+                    await broadcast_sidebar_agent_change(agent)
                     return
                 self._restarts.append(now)
                 logger.warning("Agent %s: CLI exited unexpectedly, relaunching it", self.agent_id)
