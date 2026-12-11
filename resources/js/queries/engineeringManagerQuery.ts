@@ -2,6 +2,7 @@ import { useHttp } from '@inertiajs/vue3'
 import { useMutation, useQuery, useQueryCache } from '@pinia/colada'
 import { computed } from 'vue'
 import { useRefetchInterval } from '@/composables/useRefetchInterval'
+import { sidebarSocketConnected } from '@/composables/sidebarSocketStatus'
 import type { AgentStatus, AttentionKind } from '@/queries/agentQuery'
 
 export const ENGINEERING_MANAGER_QUERY_KEY = ['engineering-manager'] as const
@@ -107,7 +108,7 @@ export function useEngineeringManager() {
         },
         staleTime: 1000 * 5,
     })
-    useRefetchInterval(query.refetch, 1000 * 10)
+    useRefetchInterval(query.refetch, 1000 * 10, () => !sidebarSocketConnected.value)
 
     const update = useMutation({
         mutation: async (payload: EngineeringManagerUpdatePayload) => {

@@ -6,6 +6,7 @@ from fastapi import Request
 from fastapi.responses import JSONResponse
 
 from app.actions.agent_delete_action import AgentDeleteAction
+from app.actions.agent_status_action import broadcast_sidebar_agent_change
 from app.controllers.agent_default_controller import _set_project_default
 from app.infrastructure.terminal.session_stopper import stop_agent_session  # noqa: F401
 from app.models.Agent import Agent
@@ -85,6 +86,7 @@ async def update(body: AgentUpdateRequest, agent_id: int):
     await Agent.where("id", agent_id).update(update_data)
 
     agent = await Agent.find_or_fail(agent_id)
+    await broadcast_sidebar_agent_change(agent)
     return AgentResource(agent)
 
 

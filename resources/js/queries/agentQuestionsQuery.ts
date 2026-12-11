@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryCache } from '@pinia/colada'
 import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 import { useRefetchInterval } from '@/composables/useRefetchInterval'
+import { sidebarSocketConnected } from '@/composables/sidebarSocketStatus'
 import { AGENT_SUMMARIES_QUERY_KEY } from '@/queries/agentSummariesQuery'
 
 export const AGENT_QUESTIONS_QUERY_KEY = ['agent-questions']
@@ -91,7 +92,7 @@ export function useInboxQuestions(status: AgentQuestionStatus) {
         query: () => fetchQuestions(`/api/agent-questions?status=${status}`),
         staleTime: 1000 * 5,
     })
-    useRefetchInterval(query.refetch, 1000 * 10)
+    useRefetchInterval(query.refetch, 1000 * 10, () => !sidebarSocketConnected.value)
     const questions = computed(() => query.data.value ?? [])
     return { questions, isLoading: query.isLoading }
 }

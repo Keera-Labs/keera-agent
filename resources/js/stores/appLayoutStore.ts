@@ -2,6 +2,7 @@ import { router, usePage } from '@inertiajs/vue3'
 import { useQueryCache } from '@pinia/colada'
 import { defineStore, storeToRefs } from 'pinia'
 import { computed, markRaw, onScopeDispose, ref, shallowRef, watch } from 'vue'
+import { sidebarSocketConnected } from '@/composables/sidebarSocketStatus'
 import { attachTerminal, reportSize, useTerminalSessions } from '@/composables/useTerminalSessions'
 import type { Command } from '@/components/commands/types'
 import { useAgents } from '@/queries/agentQuery'
@@ -62,6 +63,7 @@ export const useAppLayoutStore = defineStore('appLayout', () => {
         onClaudeStopped: () => {},
         onAgentMessage: () => {},
         onAgentStatus: () => {
+            if (sidebarSocketConnected.value) return
             queryCache.invalidateQueries({ key: AGENT_SUMMARIES_QUERY_KEY })
             queryCache.invalidateQueries({ key: ['agents'] })
             queryCache.invalidateQueries({ key: AGENT_QUESTIONS_QUERY_KEY })

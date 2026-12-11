@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryCache } from '@pinia/colada'
 import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 import { useRefetchInterval } from '@/composables/useRefetchInterval'
+import { sidebarSocketConnected } from '@/composables/sidebarSocketStatus'
 import { AGENT_SUMMARIES_QUERY_KEY } from '@/queries/agentSummariesQuery'
 
 export interface AgentFlags {
@@ -103,7 +104,7 @@ export function useAgents(projectIdSource: MaybeRefOrGetter<number | null>) {
         enabled,
         staleTime: 1000 * 10,
     })
-    useRefetchInterval(query.refetch, 1000 * 10, enabled)
+    useRefetchInterval(query.refetch, 1000 * 10, () => enabled() && !sidebarSocketConnected.value)
 
     // The sidebar lists every project's agents from its own query, so each local change refreshes it too.
     const setAgents = (updater: (prev: ProjectAgent[]) => ProjectAgent[]) => {

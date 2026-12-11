@@ -4,6 +4,7 @@ import { storeToRefs } from 'pinia'
 import { defineAsyncComponent, ref, watch } from 'vue'
 import ResizeHandle from '@/components/ui/ResizeHandle.vue'
 import { useResizablePanel } from '@/composables/useResizablePanel'
+import { useSidebarSocket } from '@/composables/useSidebarSocket'
 import AppHeader from '@/layouts/app/AppHeader.vue'
 import StatusBar from '@/layouts/app/StatusBar.vue'
 import ModalLayer from '@/layouts/ModalLayer.vue'
@@ -14,6 +15,7 @@ import { useAppLayoutStore } from '@/stores/appLayoutStore'
 import { useDiffStore } from '@/stores/diffStore'
 import { useEditorStore } from '@/stores/editorStore'
 
+useSidebarSocket()
 const layout = useAppLayoutStore()
 const { sidebarOpen, rightPanelOpen, statusBarOpen } = storeToRefs(layout)
 const { activeTab: activeEditorTab } = storeToRefs(useEditorStore())

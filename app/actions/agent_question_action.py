@@ -1,4 +1,5 @@
 from app.actions.agent_status_action import utc_now
+from app.events.sidebar_events import SidebarScope, broadcast_sidebar_changed
 from app.models.Agent import Agent
 from app.models.AgentQuestion import AgentQuestion
 from app.requests.agent_hook_event_request import AgentHookEventRequest
@@ -20,6 +21,7 @@ async def record_agent_questions(agent: Agent, event: AgentHookEventRequest) -> 
         await settle_pending_questions(agent.id)
     elif event.finishes_tool_call():
         await _settle_pending_permissions(agent)
+    await broadcast_sidebar_changed(SidebarScope.INBOX, agent.project_id)
 
 
 async def _store_asked(agent: Agent, event: AgentHookEventRequest) -> None:
@@ -108,6 +110,7 @@ async def _mark_answered(question_id: int, answer: str | None) -> None:
             "updated_at": utc_now(),
         }
     )
+    await broadcast_sidebar_changed(SidebarScope.INBOX)
 
 
 def _pending(agent: Agent):

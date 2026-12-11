@@ -1,6 +1,7 @@
 import { useQuery } from '@pinia/colada'
 import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 import { useRefetchInterval } from '@/composables/useRefetchInterval'
+import { sidebarSocketConnected } from '@/composables/sidebarSocketStatus'
 import type { AgentResource, ProjectAgent } from '@/queries/agentQuery'
 
 export const AGENT_SUMMARIES_QUERY_KEY = ['agent-summaries']
@@ -40,7 +41,7 @@ export function useAgentSummaries(projectIdsSource: MaybeRefOrGetter<number[]>) 
         enabled,
         staleTime: 1000 * 5,
     })
-    useRefetchInterval(query.refetch, 1000 * 10, enabled)
+    useRefetchInterval(query.refetch, 1000 * 10, () => enabled() && !sidebarSocketConnected.value)
 
     const agentsByProject = computed(() => {
         const grouped = new Map<number, AgentSummary[]>()
