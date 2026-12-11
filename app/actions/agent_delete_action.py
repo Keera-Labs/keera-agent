@@ -11,6 +11,7 @@ from app.actions.agent_status_action import (
 )
 from app.actions.task_transition_action import record_task_event, write_task
 from app.constant.task_status import canonical_status
+from app.events.sidebar_events import SidebarScope, broadcast_sidebar_changed
 from app.models.Agent import Agent
 from app.models.Task import Task
 from app.services.task_policy import PRE_REVIEW_STATUSES, REQUEUE_STATUS, task_actor
@@ -61,6 +62,7 @@ class AgentDeleteAction:
             }
         )
         await broadcast_sidebar_agent_change(self.agent)
+        await broadcast_sidebar_changed(SidebarScope.INBOX, self.agent.project_id)
         await self._stop_newest_session(await Agent.find(self.agent.id))
         await self._run_step(REQUEUE_STEP, self._requeue_task)
         await self._run_step(REPORT_STEP, self._notify_orchestrator, after=REQUEUE_STEP)

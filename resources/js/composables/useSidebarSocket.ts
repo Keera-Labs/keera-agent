@@ -36,12 +36,6 @@ function createPusher() {
     })
 }
 
-/**
- * Keeps the sidebar's queries fresh from server pushes instead of polling, over one
- * connection with a channel per scope: each
- * `changed` event on a scope's channel invalidates only that scope's queries, and a
- * reconnect invalidates all of them to recover anything missed while offline.
- */
 export function useSidebarSocket() {
     const queryCache = useQueryCache()
     const pendingScopes = new Set<SidebarScope>()

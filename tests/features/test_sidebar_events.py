@@ -1,6 +1,7 @@
 from fastapi_startkit.application import app
 from fastapi_startkit.masoniteorm.testing import DatabaseTransaction
 
+from app.actions.agent_delete_action import AgentDeleteAction
 from app.actions.agent_question_action import settle_pending_questions
 from app.actions.agent_status_action import notify_agent_status
 from app.events.sidebar_events import (
@@ -75,4 +76,42 @@ class TestSidebarEvents(TestCase, DatabaseTransaction):
 
         await settle_pending_questions(agent.id)
 
+        self.assertIn("sidebar-inbox", self.channels())
+
+    async def test_post_tool_use_without_pending_questions_does_not_broadcast_inbox(self):
+        agent = await AgentFactory.new().create(project_id=self.project.id, status="running")
+
+        response = await self.post(
+            "/api/agent-hook-events",
+            json={"hook_event_name": "PostToolUse", "tool_name": "Bash", "cwd": "/tmp/x"},
+            headers={"X-Keera-Agent-Id": str(agent.id)},
+        )
+
+        response.assert_ok()
+        self.assertNotIn("sidebar-inbox", self.channels())
+
+    async def test_asking_a_question_broadcasts_inbox_scope(self):
+        agent = await AgentFactory.new().create(project_id=self.project.id, status="running")
+
+        response = await self.post(
+            "/api/agent-hook-events",
+            json={
+                "hook_event_name": "PreToolUse",
+                "cwd": "/tmp/x",
+                "tool_name": "AskUserQuestion",
+                "tool_use_id": "toolu_ask",
+                "tool_input": {"questions": [{"question": "Go?", "header": "Q", "options": []}]},
+            },
+            headers={"X-Keera-Agent-Id": str(agent.id)},
+        )
+
+        response.assert_ok()
+        self.assertIn("sidebar-inbox", self.channels())
+
+    async def test_deleting_an_agent_broadcasts_agents_and_inbox_scopes(self):
+        agent = await AgentFactory.new().create(project_id=self.project.id, status="needs_input")
+
+        await AgentDeleteAction(agent, "test").execute()
+
+        self.assertIn("sidebar-agents", self.channels())
         self.assertIn("sidebar-inbox", self.channels())

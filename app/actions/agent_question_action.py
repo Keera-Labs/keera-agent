@@ -21,7 +21,6 @@ async def record_agent_questions(agent: Agent, event: AgentHookEventRequest) -> 
         await settle_pending_questions(agent.id)
     elif event.finishes_tool_call():
         await _settle_pending_permissions(agent)
-    await broadcast_sidebar_changed(SidebarScope.INBOX, agent.project_id)
 
 
 async def _store_asked(agent: Agent, event: AgentHookEventRequest) -> None:
@@ -43,6 +42,7 @@ async def _store_asked(agent: Agent, event: AgentHookEventRequest) -> None:
                 "status": "pending",
             }
         )
+        await broadcast_sidebar_changed(SidebarScope.INBOX, agent.project_id)
 
 
 async def _store_answers(agent: Agent, event: AgentHookEventRequest) -> None:
@@ -70,6 +70,7 @@ async def _store_permission(agent: Agent, event: AgentHookEventRequest) -> None:
         await AgentQuestion.where("id", pending.id).update(
             {**prompt, "created_at": utc_now(), "updated_at": utc_now()}
         )
+        await broadcast_sidebar_changed(SidebarScope.INBOX, agent.project_id)
         return
     await AgentQuestion.create(
         {
@@ -82,6 +83,7 @@ async def _store_permission(agent: Agent, event: AgentHookEventRequest) -> None:
             "status": "pending",
         }
     )
+    await broadcast_sidebar_changed(SidebarScope.INBOX, agent.project_id)
 
 
 async def settle_pending_questions(agent_id: int) -> None:
