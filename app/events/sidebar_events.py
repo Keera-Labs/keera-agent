@@ -16,8 +16,12 @@ class SidebarScope(StrEnum):
 
 
 async def broadcast_sidebar_changed(scope: SidebarScope, project_id: int | None = None) -> None:
-    await app().make("reverb.server").broadcast_to_channel(
-        scope.channel,
-        SIDEBAR_CHANGED_EVENT,
-        {"project_id": project_id},
+    await (
+        app()
+        .make("reverb.server")
+        .broadcast_to_channel(
+            scope.channel,
+            SIDEBAR_CHANGED_EVENT,
+            {"project_id": project_id},
+        )
     )

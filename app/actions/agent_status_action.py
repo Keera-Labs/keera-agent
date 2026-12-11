@@ -40,9 +40,7 @@ async def find_hook_agent(header: str | None, cwd: str | None = None) -> Agent |
 
 
 async def broadcast_sidebar_agent_change(agent: Agent) -> None:
-    scope = (
-        SidebarScope.ENGINEERING_MANAGER if agent.project_id is None else SidebarScope.AGENTS
-    )
+    scope = SidebarScope.ENGINEERING_MANAGER if agent.project_id is None else SidebarScope.AGENTS
     await broadcast_sidebar_changed(scope, agent.project_id)
 
 
