@@ -12,6 +12,7 @@ from app.events.sidebar_events import (
 from app.models.AgentQuestion import AgentQuestion
 from databases.factories.agent_factory import AgentFactory
 from databases.factories.project_factory import ProjectFactory
+from databases.factories.task_factory import TaskFactory
 from tests.test_case import TestCase
 
 
@@ -115,3 +116,38 @@ class TestSidebarEvents(TestCase, DatabaseTransaction):
 
         self.assertIn("sidebar-agents", self.channels())
         self.assertIn("sidebar-inbox", self.channels())
+
+    def broadcasts_on(self, channel: str) -> list[dict]:
+        return [data for name, _, data in self.reverb.broadcasts if name == channel]
+
+    async def test_creating_a_task_broadcasts_tasks_scope_for_its_project(self):
+        response = await self.post(
+            f"/api/projects/{self.project.id}/tasks", json={"title": "Broadcast me"}
+        )
+
+        response.assert_ok()
+        self.assertIn({"project_id": self.project.id}, self.broadcasts_on("sidebar-tasks"))
+
+    async def test_updating_a_task_broadcasts_tasks_scope_for_its_project(self):
+        task = await TaskFactory.new().create(project_id=self.project.id)
+
+        response = await self.patch(f"/api/tasks/{task.id}", json={"complexity": "easy"})
+
+        response.assert_ok()
+        self.assertIn({"project_id": self.project.id}, self.broadcasts_on("sidebar-tasks"))
+
+    async def test_hiding_a_project_broadcasts_projects_scope(self):
+        response = await self.patch(
+            f"/api/projects/{self.project.id}/visibility", json={"hidden": True}
+        )
+
+        response.assert_ok()
+        self.assertIn({"project_id": self.project.id}, self.broadcasts_on("sidebar-projects"))
+
+    async def test_updating_a_project_broadcasts_projects_scope(self):
+        response = await self.patch(
+            f"/api/projects/{self.project.id}", json={"workspace_id": None}
+        )
+
+        response.assert_ok()
+        self.assertIn({"project_id": self.project.id}, self.broadcasts_on("sidebar-projects"))

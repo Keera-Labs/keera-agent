@@ -9,6 +9,8 @@ class SidebarScope(StrEnum):
     AGENTS = "agents"
     INBOX = "inbox"
     ENGINEERING_MANAGER = "engineering-manager"
+    TASKS = "tasks"
+    PROJECTS = "projects"
 
     @property
     def channel(self) -> str:

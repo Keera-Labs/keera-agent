@@ -7,6 +7,7 @@ from app.domain.tasks.data.task_actor import TaskActor
 from app.domain.tasks.exceptions import StaleTaskWrite, TaskRuleRejected
 from app.domain.tasks.models import Task, TaskEvent
 from app.domain.tasks.repositories.task_repository import TaskRepository
+from app.events.sidebar_events import SidebarScope, broadcast_sidebar_changed
 
 MIN_SHA_LENGTH = 7
 TIMESTAMP_FORMAT = "%Y-%m-%d %H:%M:%S"
@@ -48,6 +49,7 @@ async def write_task(task: Task, changes: dict, expected_updated_at: str | None 
         if await query.update(stored):
             for key, value in values.items():
                 setattr(task, key, value)
+            await broadcast_sidebar_changed(SidebarScope.TASKS, task.project_id)
             return
     raise StaleTaskWrite(f"task #{task.id} kept changing during the write; retry")
 

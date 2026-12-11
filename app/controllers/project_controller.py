@@ -10,6 +10,7 @@ from fastapi_startkit.storage.storage import Storage
 
 from app.actions.claude_hook_action import ClaudeHookAction
 from app.actions.mcp_setting_write_action import McpSettingWriteAction
+from app.events.sidebar_events import SidebarScope, broadcast_sidebar_changed
 from app.models.AgentMessage import AgentMessage
 from app.models.Project import Project
 
@@ -104,6 +105,7 @@ async def update(request: Request, project_id: int):
         path_changed = True
 
     await project.save()
+    await broadcast_sidebar_changed(SidebarScope.PROJECTS, project.id)
 
     if path_changed:
         await McpSettingWriteAction.prepare(project.id).execute()
@@ -162,6 +164,7 @@ async def destroy(request: Request, project_id: int):
         await Project.where("id", project_id).delete()
     except Exception as e:
         return JSONResponse({"error": str(e)}, status_code=500)
+    await broadcast_sidebar_changed(SidebarScope.PROJECTS, project_id)
     return JSONResponse({"ok": True})
 
 
@@ -270,6 +273,8 @@ async def store(request: Request):
             "use_worktree": False,
         }
     )
+
+    await broadcast_sidebar_changed(SidebarScope.PROJECTS, project.id)
 
     project_data = {
         "id": project.id,
