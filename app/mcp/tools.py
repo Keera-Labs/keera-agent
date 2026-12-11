@@ -29,6 +29,7 @@ from app.domain.tasks.services.task_writes import (
     revoke_stale_approval,
     write_task,
 )
+from app.events.sidebar_events import SidebarScope, broadcast_sidebar_changed
 from app.exceptions.task_rule_rejected_error import TaskRuleRejectedError
 from app.models.Command import Command
 from app.models.Project import Project
@@ -209,6 +210,7 @@ class CreateTaskTool(Tool):
             "pending",
             {"title": title, "idempotency_key": idempotency_key},
         )
+        await broadcast_sidebar_changed(SidebarScope.TASKS, project.id)
 
         ac = arguments.get("acceptance_criteria") or []
         lines = [f"✓ Task #{task.id} created: {title}", ""]
