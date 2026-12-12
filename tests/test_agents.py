@@ -383,8 +383,8 @@ class TestAgentLimit(TestCase):
         )
         self.assertEqual(r3.status_code, 422)
         body = r3.json()
-        self.assertIn("error", body)
-        self.assertIn("2", body["error"])  # limit number appears in the error
+        self.assertIn("message", body)
+        self.assertIn("2", body["message"])  # limit number appears in the error
 
     async def test_deleted_agent_does_not_count_toward_limit(self):
         """Soft-deleted agents should not count against the limit."""

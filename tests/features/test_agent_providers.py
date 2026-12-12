@@ -84,7 +84,7 @@ class TestAgentProviders(TestCase, DatabaseTransaction):
             finally:
                 os.environ["PATH"] = previous
         response.assert_status(422)
-        self.assertIn("Install @google/gemini-cli", response.json()["error"])
+        self.assertIn("Install @google/gemini-cli", response.json()["message"])
         self.assertIsNone((await Agent.find(agent_id)).session_id)
 
     async def test_create_defaults_to_codex(self):
@@ -110,7 +110,7 @@ class TestAgentProviders(TestCase, DatabaseTransaction):
         )
 
         response.assert_status(422)
-        self.assertIn("not configured for codex", response.json()["error"])
+        self.assertIn("not configured for codex", response.json()["message"])
 
     async def test_update_changes_provider_and_model_together(self):
         created = await self.post(

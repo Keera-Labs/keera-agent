@@ -7,6 +7,7 @@ from fastapi.responses import JSONResponse
 
 from app.actions.agent_delete_action import AgentDeleteAction
 from app.controllers.agent_default_controller import _set_project_default
+from app.exceptions.validation_errors import field_error, general_error
 from app.models.Agent import Agent
 from app.requests.agent_requests import AgentStoreRequest, AgentUpdateRequest
 from app.resources.agent_resource import AgentResource
@@ -34,7 +35,7 @@ async def store(request: Request, body: AgentStoreRequest, project_id: int):
     try:
         agent = await AgentCreateAction(project_id=project_id, request=body).execute()
     except ValueError as e:
-        return JSONResponse({"error": str(e)}, status_code=422)
+        raise general_error(str(e))
 
     # If this is the first agent in the project, make it the default
     count = await Agent.where("project_id", project_id).where_null("deleted_at").count()
@@ -57,13 +58,11 @@ async def update(body: AgentUpdateRequest, agent_id: int):
     )
 
     if not await provider_model_is_configured(provider, model):
-        return JSONResponse(
-            {"error": f"Model '{model}' is not configured for {provider}"}, status_code=422
-        )
+        raise field_error("model", f"Model '{model}' is not configured for {provider}")
     if "thinking_level" in update_data:
         error = thinking_level_error(provider, update_data["thinking_level"])
         if error:
-            return JSONResponse({"error": error}, status_code=422)
+            raise field_error("thinking_level", error)
     elif "provider" in update_data and thinking_level_error(
         provider, getattr(agent, "thinking_level", None)
     ):
