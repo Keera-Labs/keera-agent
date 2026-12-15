@@ -13,6 +13,11 @@ import SystemPromptModal from './SystemPromptModal.vue'
 vi.mock('@inertiajs/vue3', () => ({
     usePage: () => reactive({ component: 'Home', props: {} }),
     router: { visit: vi.fn(), reload: vi.fn() },
+    useHttp: () => ({
+        get: vi.fn(() => Promise.resolve({ data: { projects: [] } })),
+        post: vi.fn(() => Promise.resolve({})),
+        patch: vi.fn(() => Promise.resolve({})),
+    }),
 }))
 
 const project = { id: 5, name: 'keera', slug: 'keera', system_prompt: 'Be terse.' } as Project

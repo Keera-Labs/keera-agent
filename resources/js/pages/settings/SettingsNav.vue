@@ -40,6 +40,7 @@ function sectionNote(summaryKey?: string): string {
             <button
                 type="button"
                 data-testid="settings-esc-button"
+                aria-label="Close settings"
                 title="Close settings (ESC)"
                 class="text-[11px] text-[#6B6A66] border border-[#E2E0DA] rounded-[4px] px-[5px] py-px bg-transparent hover:bg-white cursor-pointer"
                 @click="emit('exit')"

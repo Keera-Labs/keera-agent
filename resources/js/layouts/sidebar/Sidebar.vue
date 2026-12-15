@@ -48,7 +48,7 @@ function selectAgent(project: Project, agent: AgentSummary) {
     router.visit(`/${project.slug}/agents/${agent.id}`)
 }
 
-const isSettingsOpen = computed(() => page.component === 'settings/Index' || settingsSection.value !== null)
+const isSettingsOpen = computed(() => settingsSection.value !== null)
 const isTasksPage = computed(() => page.component === 'Tasks')
 const isInboxPage = computed(() => page.component === 'Inbox')
 const isEngineeringManagerPage = computed(() => page.component === 'EngineeringManager')
@@ -234,7 +234,7 @@ const iconButtonClass = 'shrink-0 flex items-center justify-center w-6 h-6 round
                 aria-label="Settings"
                 :aria-expanded="isSettingsOpen"
                 :class="[iconButtonClass, 'w-8 h-8', isSettingsOpen && 'bg-black/[0.06] text-zinc-900']"
-                @click="router.visit('/settings')"
+                @click="layout.openSettings()"
             >
                 <Icon name="settings" :size="16" />
             </button>
