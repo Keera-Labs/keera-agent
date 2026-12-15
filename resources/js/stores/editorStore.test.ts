@@ -4,6 +4,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { createApp } from 'vue'
 import { PiniaColada } from '@pinia/colada'
 import type { Project } from '@/types/type'
+import { DEFAULT_EDITOR_SETTINGS, useEditorSettingsStore } from './editorSettingsStore'
 import { AUTO_SAVE_DELAY_MS, KEEPALIVE_BUDGET_BYTES, saveStatus, useEditorStore } from './editorStore'
 import { useProjectStore } from './projectStore'
 
@@ -496,6 +497,37 @@ describe('useEditorStore', () => {
             expect(vi.getTimerCount()).toBe(0)
             await vi.advanceTimersByTimeAsync(5000)
             expect(puts()).toHaveLength(1)
+        })
+
+        it('does not auto-save on debounce when auto_save is switch, but still flushes on tab switch', async () => {
+            useEditorSettingsStore().saved = { ...DEFAULT_EDITOR_SETTINGS, auto_save: 'switch' }
+            const first = await openFile('a.ts')
+            await openFile('b.ts')
+            store.activate(1, 'a.ts')
+            fetchMock.mockImplementation(savedAs('e2'))
+
+            first.edit('two')
+            await vi.advanceTimersByTimeAsync(AUTO_SAVE_DELAY_MS * 3)
+            expect(puts()).toHaveLength(0)
+
+            store.activate(1, 'b.ts')
+            await vi.advanceTimersByTimeAsync(0)
+            expect(puts()).toHaveLength(1)
+            expect(puts()[0][0]).toContain('path=a.ts')
+        })
+
+        it('skips both debounce and tab-switch flush when auto_save is off', async () => {
+            useEditorSettingsStore().saved = { ...DEFAULT_EDITOR_SETTINGS, auto_save: 'off' }
+            const first = await openFile('a.ts')
+            await openFile('b.ts')
+            store.activate(1, 'a.ts')
+            fetchMock.mockImplementation(savedAs('e2'))
+
+            first.edit('two')
+            await vi.advanceTimersByTimeAsync(AUTO_SAVE_DELAY_MS * 3)
+            store.activate(1, 'b.ts')
+            await vi.advanceTimersByTimeAsync(0)
+            expect(puts()).toHaveLength(0)
         })
     })
 })

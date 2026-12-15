@@ -5,7 +5,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import Icon from '@/components/ui/Icon.vue'
 import { useMarkdownViewMode } from '@/composables/useMarkdownViewMode'
 import { isMarkdownPath } from '@/editor/markdown'
-import { EDITOR_THEME, loadMonaco, type MonacoApi, type TextModel } from '@/editor/monaco'
+import { loadMonaco, type MonacoApi, type TextModel } from '@/editor/monaco'
 import MarkdownPreview from '@/layouts/editor/MarkdownPreview.vue'
 import MarkdownViewToggle from '@/layouts/editor/MarkdownViewToggle.vue'
 import { SAVE_STATUS_LABEL, saveStatus, useEditorStore } from '@/stores/editorStore'
@@ -17,7 +17,8 @@ import { useLineSelection } from './useLineSelection'
 
 const editorStore = useEditorStore()
 const { activeTab } = storeToRefs(editorStore)
-const { font } = storeToRefs(useEditorSettingsStore())
+const editorSettings = useEditorSettingsStore()
+const { editorOptions, font, monacoTheme, saved: savedEditorSettings } = storeToRefs(editorSettings)
 
 const host = ref<HTMLElement | null>(null)
 const viewport = ref<HTMLElement | null>(null)
@@ -43,6 +44,7 @@ function ask(question: string) {
         snippet: codeSnippet(current, model.getLinesContent()),
         question,
         language: model.getLanguageId(),
+        includePath: savedEditorSettings.value.send_include_path,
     }))
 }
 
@@ -72,15 +74,15 @@ onMounted(async () => {
     monacoApi = monaco
     editor = monaco.editor.create(host.value, {
         model: null,
-        theme: EDITOR_THEME,
+        theme: monacoTheme.value,
         automaticLayout: true,
-        ...font.value,
-        minimap: { enabled: false },
+        ...editorOptions.value,
         scrollBeyondLastLine: false,
     })
     lines.attach(monaco, { modified: editor })
     remeasureWhenLoaded(font.value)
     editor.onDidBlurEditorText(() => {
+        if (savedEditorSettings.value.auto_save === 'off') return
         const tab = activeTab.value
         if (tab) editorStore.flush(tab.projectId, tab.path)
     })
@@ -115,9 +117,18 @@ function remeasureWhenLoaded({ fontFamily, fontSize }: { fontFamily: string; fon
         .then(() => monacoApi?.editor.remeasureFonts(), () => {})
 }
 
-watch(font, next => {
+watch(editorOptions, next => {
     editor?.updateOptions(next)
+    const model = editor?.getModel()
+    if (model && !next.detectIndentation) model.updateOptions({ tabSize: next.tabSize })
+})
+
+watch(font, next => {
     remeasureWhenLoaded(next)
+})
+
+watch(monacoTheme, theme => {
+    monacoApi?.editor.setTheme(theme)
 })
 
 // Capture phase: runs before Monaco's own key handling and outside it too, so

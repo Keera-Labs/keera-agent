@@ -2,6 +2,7 @@ import { router } from '@inertiajs/vue3'
 import { defineStore, storeToRefs } from 'pinia'
 import { computed, onScopeDispose, reactive, ref, watch } from 'vue'
 import type { GitDiffRequest, GitTarget } from '@/queries/gitQuery'
+import { useEditorSettingsStore } from '@/stores/editorSettingsStore'
 import { useEditorStore } from '@/stores/editorStore'
 import { useProjectStore } from '@/stores/projectStore'
 
@@ -29,10 +30,15 @@ const tabId = ({ target, path, staged, committed, base }: GitDiffRequest) =>
 export const useDiffStore = defineStore('diff', () => {
     const { activeProject } = storeToRefs(useProjectStore())
     const editor = useEditorStore()
+    const editorSettings = useEditorSettingsStore()
 
     const tabsByProject = reactive<Record<number, DiffTab[]>>({})
     const activeId = ref<string | null>(null)
-    const sideBySide = ref(true)
+    const sideBySide = ref(editorSettings.saved.diff_view === 'side')
+
+    watch(() => editorSettings.saved.diff_view, view => {
+        sideBySide.value = view === 'side'
+    })
 
     const projectTabs = computed(() =>
         activeProject.value ? tabsByProject[activeProject.value.id] ?? [] : [],

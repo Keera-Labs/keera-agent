@@ -3,35 +3,90 @@ import { computed, ref, watch } from 'vue'
 import { applyTerminalFont } from '@/composables/useTerminalSessions'
 import { clampFontSize, fontStack, type FontFamilyId } from '@/editor/fonts'
 
+export type OpenWith = 'keera' | 'vscode' | 'cursor' | 'zed' | 'jetbrains'
+export type DiffView = 'side' | 'inline'
+export type DiffCompare = 'base' | 'latest'
+export type DiffContext = '3' | '10' | 'all'
+export type WordWrap = 'off' | 'on' | 'diffs'
+export type TabSize = '2' | '4' | 'detect'
+export type ThemePreference = 'light' | 'dark' | 'system'
+export type SyntaxTheme = 'keera-light' | 'github-light' | 'vs' | 'vs-dark'
+export type AutoSaveMode = 'off' | 'delay' | 'switch'
+export type SendToAgentTarget = 'worktree' | 'ask'
+
 export interface FileTreeFilters {
     hide_hidden: boolean
     hide_ignored: boolean
-    /** gitignore-style globs, one per entry; "build/" matches folders only. */
     hidden_patterns: string[]
 }
 
 export interface EditorSettings extends FileTreeFilters {
     font_family: FontFamilyId
     font_size: number
+    open_with: OpenWith
+    open_worktree: boolean
+    diff_view: DiffView
+    diff_compare: DiffCompare
+    diff_context: DiffContext
+    diff_hide_whitespace: boolean
+    word_wrap: WordWrap
+    tab_size: TabSize
+    show_line_numbers: boolean
+    show_indent_guides: boolean
+    show_whitespace: boolean
+    show_minimap: boolean
+    theme: ThemePreference
+    syntax_theme: SyntaxTheme
+    format_on_save: boolean
+    auto_save: AutoSaveMode
+    send_to_agent_shortcut: string
+    send_to_agent_target: SendToAgentTarget
+    send_include_path: boolean
 }
 
-interface EditorSettingsAttributes extends EditorSettings {
+interface EditorSettingsAttributes extends Partial<EditorSettings> {
+    font_family: FontFamilyId
+    font_size: number
     customized: boolean
 }
 
 export const EDITOR_SETTINGS_URL = '/api/settings/editor'
 
-const DEFAULTS: EditorSettings = {
+export const DEFAULT_EDITOR_SETTINGS: EditorSettings = {
     font_family: 'dank-mono',
     font_size: 13,
     hide_hidden: false,
     hide_ignored: false,
     hidden_patterns: [],
+    open_with: 'keera',
+    open_worktree: true,
+    diff_view: 'side',
+    diff_compare: 'base',
+    diff_context: '3',
+    diff_hide_whitespace: false,
+    word_wrap: 'diffs',
+    tab_size: 'detect',
+    show_line_numbers: true,
+    show_indent_guides: true,
+    show_whitespace: false,
+    show_minimap: false,
+    theme: 'system',
+    syntax_theme: 'keera-light',
+    format_on_save: true,
+    auto_save: 'delay',
+    send_to_agent_shortcut: '⌘L',
+    send_to_agent_target: 'worktree',
+    send_include_path: true,
 }
 
 const copy = (s: EditorSettings): EditorSettings => ({ ...s, hidden_patterns: [...s.hidden_patterns] })
 
 const cleanPatterns = (patterns: string[]) => patterns.map(p => p.trim()).filter(Boolean)
+
+export function monacoThemeFor(syntaxTheme: SyntaxTheme): 'github-light' | 'vs' | 'vs-dark' {
+    if (syntaxTheme === 'vs' || syntaxTheme === 'vs-dark') return syntaxTheme
+    return 'github-light'
+}
 
 export type SaveState = 'idle' | 'saving' | 'saved' | 'error'
 
@@ -41,14 +96,9 @@ async function request(init?: RequestInit): Promise<EditorSettingsAttributes> {
     return (await res.json()).data.attributes
 }
 
-/**
- * `saved` is what the editor and terminal render with; `draft` is what the
- * Settings modal edits and previews until the user saves or discards it.
- */
 export const useEditorSettingsStore = defineStore('editorSettings', () => {
-    const saved = ref<EditorSettings>(copy(DEFAULTS))
-    const draft = ref<EditorSettings>(copy(DEFAULTS))
-    // Until the user picks a font the terminal keeps its own, larger size.
+    const saved = ref<EditorSettings>(copy(DEFAULT_EDITOR_SETTINGS))
+    const draft = ref<EditorSettings>(copy(DEFAULT_EDITOR_SETTINGS))
     const customized = ref(false)
     const saveState = ref<SaveState>('idle')
     const error = ref('')
@@ -60,6 +110,32 @@ export const useEditorSettingsStore = defineStore('editorSettings', () => {
         fontSize: saved.value.font_size,
     }))
 
+    const monacoTheme = computed(() => monacoThemeFor(saved.value.syntax_theme))
+
+    const editorOptions = computed(() => ({
+        ...font.value,
+        wordWrap: (saved.value.word_wrap === 'on' ? 'on' : 'off') as 'on' | 'off',
+        lineNumbers: (saved.value.show_line_numbers ? 'on' : 'off') as 'on' | 'off',
+        guides: { indentation: saved.value.show_indent_guides },
+        renderWhitespace: (saved.value.show_whitespace ? 'all' : 'none') as 'all' | 'none',
+        minimap: { enabled: saved.value.show_minimap },
+        detectIndentation: saved.value.tab_size === 'detect',
+        tabSize: saved.value.tab_size === '2' ? 2 : 4,
+    }))
+
+    const diffOptions = computed(() => ({
+        ...font.value,
+        wordWrap: (saved.value.word_wrap === 'off' ? 'off' : 'on') as 'on' | 'off',
+        lineNumbers: (saved.value.show_line_numbers ? 'on' : 'off') as 'on' | 'off',
+        guides: { indentation: saved.value.show_indent_guides },
+        renderWhitespace: (saved.value.show_whitespace ? 'all' : 'none') as 'all' | 'none',
+        minimap: { enabled: saved.value.show_minimap },
+        ignoreTrimWhitespace: saved.value.diff_hide_whitespace,
+        hideUnchangedRegions: saved.value.diff_context === 'all'
+            ? { enabled: false }
+            : { enabled: true, contextLineCount: Number(saved.value.diff_context) },
+    }))
+
     const fileFilters = computed<FileTreeFilters>(() => ({
         hide_hidden: saved.value.hide_hidden,
         hide_ignored: saved.value.hide_ignored,
@@ -67,22 +143,21 @@ export const useEditorSettingsStore = defineStore('editorSettings', () => {
     }))
 
     function accept(attrs: EditorSettingsAttributes) {
+        const { customized: isCustomized, ...rest } = attrs
         saved.value = {
-            font_family: attrs.font_family,
-            font_size: attrs.font_size,
-            hide_hidden: attrs.hide_hidden,
-            hide_ignored: attrs.hide_ignored,
-            hidden_patterns: attrs.hidden_patterns,
+            ...DEFAULT_EDITOR_SETTINGS,
+            ...rest,
+            hidden_patterns: [...(rest.hidden_patterns ?? [])],
         }
         draft.value = copy(saved.value)
-        customized.value = attrs.customized
+        customized.value = isCustomized
     }
 
     async function load() {
         try {
             accept(await request())
         } catch {
-            // The defaults stay in effect; the modal shows the error on save.
+            return
         }
     }
 
@@ -108,7 +183,6 @@ export const useEditorSettingsStore = defineStore('editorSettings', () => {
 
     const save = () => persist(draft.value)
 
-    /** One-click filter change from the file explorer, saved straight away. */
     const setFileFilters = (filters: Partial<FileTreeFilters>) => persist({ ...saved.value, ...filters })
 
     function discard() {
@@ -119,5 +193,21 @@ export const useEditorSettingsStore = defineStore('editorSettings', () => {
 
     watch([font, customized], ([next, custom]) => { if (custom) applyTerminalFont(next) })
 
-    return { saved, draft, customized, saveState, error, dirty, font, fileFilters, load, save, setFileFilters, discard }
+    return {
+        saved,
+        draft,
+        customized,
+        saveState,
+        error,
+        dirty,
+        font,
+        monacoTheme,
+        editorOptions,
+        diffOptions,
+        fileFilters,
+        load,
+        save,
+        setFileFilters,
+        discard,
+    }
 })
