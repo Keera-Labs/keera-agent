@@ -16,6 +16,7 @@ from app.domain.agents.actions.engineering_manager_provision_action import (
     EngineeringManagerProvisionAction,
 )
 from app.domain.agents.constants.engineering_manager import DEFAULT_ENGINEERING_MANAGER_DIRECTORY
+from app.domain.settings.services.terminal_launch_service import TerminalLaunchService
 from app.models.Agent import Agent
 from app.services.gemini_cli import validate_gemini_cli
 from app.services.relay_identity import issue_agent_token
@@ -94,10 +95,15 @@ async def _spawn_session(websocket: WebSocket, agent_record: Agent, cwd: str) ->
     await Agent.where("id", agent_record.id).update({"session_id": session_id})
 
     terminal_manager: TerminalManager = app().make("terminal")
+    launch = await TerminalLaunchService().resolve_agent_launch(
+        agent_env(agent_record.id, None, await issue_agent_token(agent_record.id))
+    )
     terminal_manager.create(
+        shell=launch.shell,
+        args=launch.args,
         cwd=cwd,
         session_id=session_id,
-        env=agent_env(agent_record.id, None, await issue_agent_token(agent_record.id)),
+        env=launch.env,
     )
     terminal = terminal_manager.get(session_id)
 

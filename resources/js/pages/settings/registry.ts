@@ -5,6 +5,7 @@ import PluginsTab from './PluginsTab.vue'
 import ProjectCommandsSection from './ProjectCommandsSection.vue'
 import ProvidersTab from './ProvidersTab.vue'
 import SettingsPlaceholder from './SettingsPlaceholder.vue'
+import TerminalSection from './TerminalSection.vue'
 
 export type SettingsScope = 'global' | 'project'
 
@@ -117,9 +118,7 @@ export const GLOBAL_SETTINGS_GROUPS: SettingsNavGroup[] = [
                 group: 'app',
                 scope: 'global',
                 iconPath: SECTION_ICONS.terminal,
-                component: SettingsPlaceholder,
-                placeholder: true,
-                description: 'Terminal shell and profile preferences will appear here.',
+                component: TerminalSection,
             },
             {
                 id: 'plugins',

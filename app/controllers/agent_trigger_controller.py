@@ -323,7 +323,11 @@ async def _spawn_headless_agent(agent, project, cwd: str, initial_message: str) 
 
     terminal_manager: TerminalManager = app().make("terminal")
     config_dir = await agent_config_dir(agent, project)
-    env = agent_env(agent.id, config_dir, await issue_agent_token(agent.id))
+    from app.domain.settings.services.terminal_launch_service import TerminalLaunchService
+
+    launch = await TerminalLaunchService().resolve_agent_launch(
+        agent_env(agent.id, config_dir, await issue_agent_token(agent.id))
+    )
 
     session_id = str(uuid.uuid4())
     # Registered before the session becomes visible (DB row, terminal), so a
@@ -332,7 +336,13 @@ async def _spawn_headless_agent(agent, project, cwd: str, initial_message: str) 
     if not await live_agent(agent.id).update({"session_id": session_id}):
         claude_ready.pop(session_id, None)
         return
-    terminal_manager.create(cwd=agent_cwd, session_id=session_id, env=env)
+    terminal_manager.create(
+        shell=launch.shell,
+        args=launch.args,
+        cwd=agent_cwd,
+        session_id=session_id,
+        env=launch.env,
+    )
     terminal = terminal_manager.get(session_id)
     await _mark_agent_working(agent, initial_message)
 

@@ -10,6 +10,7 @@ from fastapi_startkit.application import app
 from app.actions.agent_startup import wait_for_agent_cli
 from app.actions.claude_hook_action import agent_env
 from app.actions.relay_delivery import deliver_pending_relay_messages
+from app.domain.settings.services.terminal_launch_service import TerminalLaunchService
 from app.models.Agent import Agent
 from app.models.Project import Project
 from app.services.claude_config_dir import agent_config_dir
@@ -148,10 +149,15 @@ async def _spawn_agent_session(
 
     terminal_manager: TerminalManager = app().make("terminal")
     config_dir = await agent_config_dir(agent_record, project_record)
+    launch = await TerminalLaunchService().resolve_agent_launch(
+        agent_env(agent_record.id, config_dir, await issue_agent_token(agent_record.id))
+    )
     terminal_manager.create(
+        shell=launch.shell,
+        args=launch.args,
         cwd=agent_cwd,
         session_id=session_id,
-        env=agent_env(agent_record.id, config_dir, await issue_agent_token(agent_record.id)),
+        env=launch.env,
     )
     terminal = terminal_manager.get(session_id)
 
