@@ -45,10 +45,32 @@ function setCachedMermaid(source: string, theme: MermaidTheme, result: MermaidRe
     renderCache.set(key, result)
 }
 
+const FORBIDDEN_CSS_PATTERN = /@import|expression\s*\(|javascript:|image-set\s*\(|\bsrc\s*\(|behavior\s*:|-moz-binding|\\/i
+const CSS_URL_PATTERN = /url\(\s*(['"]?)\s*([^'")]*)/gi
+const REFERENCE_ATTRIBUTES = new Set(['href', 'xlink:href', 'src', 'srcset', 'action', 'formaction', 'poster', 'background'])
+const SAME_DOCUMENT_REFERENCE = /^#[^\s]+$/
+
+function isSafeCss(css: string): boolean {
+    if (FORBIDDEN_CSS_PATTERN.test(css)) return false
+    for (const match of css.matchAll(CSS_URL_PATTERN)) {
+        if (!match[2].startsWith('#')) return false
+    }
+    return true
+}
+
 function svgSanitizer(): DOMPurify {
     if (svgPurifier) return svgPurifier
-    svgPurifier = createDOMPurify(window)
-    return svgPurifier
+    const purifier = createDOMPurify(window)
+    purifier.addHook('uponSanitizeElement', (node, data) => {
+        if (data.tagName === 'style' && !isSafeCss(node.textContent ?? '')) node.parentNode?.removeChild(node)
+    })
+    purifier.addHook('uponSanitizeAttribute', (_node, data) => {
+        const value = data.attrValue.trim()
+        const safe = REFERENCE_ATTRIBUTES.has(data.attrName) ? SAME_DOCUMENT_REFERENCE.test(value) : isSafeCss(value)
+        if (!safe) data.keepAttr = false
+    })
+    svgPurifier = purifier
+    return purifier
 }
 
 export function sanitizeMermaidSvg(rawSvg: string): string {
@@ -57,7 +79,7 @@ export function sanitizeMermaidSvg(rawSvg: string): string {
         USE_PROFILES: { svg: true, svgFilters: true, html: true },
         ADD_TAGS: ['foreignObject'],
         HTML_INTEGRATION_POINTS: { foreignobject: true },
-        FORBID_TAGS: ['script', 'iframe', 'object', 'embed', 'form', 'input', 'textarea', 'select', 'button', 'audio', 'video', 'img'],
+        FORBID_TAGS: ['script', 'iframe', 'object', 'embed', 'form', 'input', 'textarea', 'select', 'button', 'audio', 'video', 'img', 'animate', 'set', 'link', 'meta', 'base'],
     })
 }
 
