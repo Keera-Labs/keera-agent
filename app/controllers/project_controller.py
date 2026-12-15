@@ -11,6 +11,7 @@ from fastapi_startkit.storage.storage import Storage
 from app.actions.claude_hook_action import ClaudeHookAction
 from app.actions.mcp_setting_write_action import McpSettingWriteAction
 from app.events.sidebar_events import SidebarScope, broadcast_sidebar_changed
+from app.infrastructure.services.vcs.git.probe import probe_git_directory
 from app.models.AgentMessage import AgentMessage
 from app.models.Project import Project
 
@@ -69,9 +70,31 @@ async def index(request: Request):
 async def validate_path(request: Request):
     path = request.query_params.get("path", "").strip()
     if not path:
-        return JSONResponse({"exists": False, "expanded": ""})
+        return JSONResponse(
+            {"exists": False, "expanded": "", "is_git": False, "branch": None, "remote": None}
+        )
     expanded = os.path.expanduser(path)
-    return JSONResponse({"exists": os.path.isdir(expanded), "expanded": expanded})
+    exists = os.path.isdir(expanded)
+    if not exists:
+        return JSONResponse(
+            {
+                "exists": False,
+                "expanded": expanded,
+                "is_git": False,
+                "branch": None,
+                "remote": None,
+            }
+        )
+    git_info = probe_git_directory(expanded)
+    return JSONResponse(
+        {
+            "exists": True,
+            "expanded": expanded,
+            "is_git": git_info.is_git,
+            "branch": git_info.branch,
+            "remote": git_info.remote,
+        }
+    )
 
 
 async def update(request: Request, project_id: int):

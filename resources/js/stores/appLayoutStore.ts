@@ -79,6 +79,9 @@ export const useAppLayoutStore = defineStore('appLayout', () => {
     const showEngineeringManagerSettings = ref(false)
     // The open Settings section, or null while the Settings modal is closed.
     const settingsSection = ref<SettingsSectionId | null>(null)
+    const lastNonSettingsUrl = ref(
+        page.url && !page.url.startsWith('/settings') ? page.url : '/',
+    )
     // The project whose system prompt / permissions dialog is open, or null when closed.
     const systemPromptProject = ref<Project | null>(null)
     const permissionsProject = ref<Project | null>(null)
@@ -207,7 +210,10 @@ export const useAppLayoutStore = defineStore('appLayout', () => {
 
     // Back/forward or any link away from /settings takes the modal with it.
     watch(() => page.url, url => {
-        if (!url.startsWith('/settings')) settingsSection.value = null
+        if (!url.startsWith('/settings')) {
+            settingsSection.value = null
+            if (url) lastNonSettingsUrl.value = url
+        }
     })
 
     function refreshData() {
@@ -245,6 +251,7 @@ export const useAppLayoutStore = defineStore('appLayout', () => {
         showProjectSearch,
         showEngineeringManagerSettings,
         settingsSection,
+        lastNonSettingsUrl,
         openSettings,
         closeSettings,
         systemPromptProject,
