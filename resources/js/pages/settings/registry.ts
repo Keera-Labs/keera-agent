@@ -1,4 +1,5 @@
 import type { Component } from 'vue'
+import KeybindingsSection from './KeybindingsSection.vue'
 import LegacyAgentsSection from './LegacyAgentsSection.vue'
 import LegacyEditorSection from './LegacyEditorSection.vue'
 import PluginsTab from './PluginsTab.vue'
@@ -135,9 +136,7 @@ export const GLOBAL_SETTINGS_GROUPS: SettingsNavGroup[] = [
                 group: 'app',
                 scope: 'global',
                 iconPath: SECTION_ICONS.keybindings,
-                component: SettingsPlaceholder,
-                placeholder: true,
-                description: 'Keyboard shortcut configuration will appear here.',
+                component: KeybindingsSection,
             },
         ],
     },

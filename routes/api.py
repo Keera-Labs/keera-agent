@@ -8,6 +8,9 @@ from app.application.api.engineering_manager.controllers import (
 )
 from app.application.api.github.controllers import webhook_controller as github_webhook_controller
 from app.application.api.settings.controllers import (
+    keybindings_controller as settings_keybindings_controller,
+)
+from app.application.api.settings.controllers import (
     summary_controller as settings_summary_controller,
 )
 from app.application.api.tasks.controllers import task_controller
@@ -27,6 +30,8 @@ router.patch("/api/engineering-manager", engineering_manager_controller.update)
 router.post("/api/engineering-manager/restart", engineering_manager_restart_controller.store)
 
 router.get("/api/settings/summary", settings_summary_controller.show)
+router.get("/api/settings/keybindings", settings_keybindings_controller.show)
+router.patch("/api/settings/keybindings", settings_keybindings_controller.update)
 
 router.get("/api/workspaces", workspace_controller.index)
 router.post("/api/workspaces", workspace_controller.store)

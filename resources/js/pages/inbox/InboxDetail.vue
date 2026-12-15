@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { router } from '@inertiajs/vue3'
-import { computed, onBeforeUnmount, onMounted } from 'vue'
+import { computed } from 'vue'
 import QuestionDetail from '@/components/questions/QuestionDetail.vue'
 import QuestionKindPill from '@/components/questions/QuestionKindPill.vue'
 import QuestionOptions from '@/components/questions/QuestionOptions.vue'
+import { useKeybinding } from '@/composables/useKeybinding'
 import { useQuestionAnswer } from '@/composables/useQuestionAnswer'
 import type { AgentQuestion } from '@/queries/agentQuestionsQuery'
 import { useAppLayoutStore } from '@/stores/appLayoutStore'
@@ -32,15 +33,13 @@ function openChat() {
     router.visit(`/${props.question.project_slug}/agents/${props.question.agent_id}`)
 }
 
-function onKeydown(event: KeyboardEvent) {
-    if (isPending.value && event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
-        event.preventDefault()
+useKeybinding(
+    'send',
+    () => {
         send()
-    }
-}
-
-onMounted(() => window.addEventListener('keydown', onKeydown))
-onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
+    },
+    { when: () => isPending.value },
+)
 </script>
 
 <template>
