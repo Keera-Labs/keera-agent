@@ -1,5 +1,6 @@
 import json
 
+from app.domain.settings.models import McpServer, ProjectMcpOverride
 from app.models.AgentTemplate import AgentTemplate
 from app.models.Project import Project
 
@@ -33,6 +34,8 @@ class SettingsSummaryRepository:
     async def project_override_counts(self) -> list[dict]:
         projects = await Project.order_by("id", "asc").get()
         templates = await AgentTemplate.where_not_null("project_id").get()
+        project_mcp_servers = await McpServer.where_not_null("project_id").get()
+        mcp_overrides = await ProjectMcpOverride.all()
 
         template_counts: dict[int, int] = {}
         for template in templates:
@@ -41,16 +44,29 @@ class SettingsSummaryRepository:
                 key = int(project_id)
                 template_counts[key] = template_counts.get(key, 0) + 1
 
+        mcp_counts: dict[int, int] = {}
+        for server in project_mcp_servers:
+            project_id = getattr(server, "project_id", None)
+            if project_id is not None:
+                key = int(project_id)
+                mcp_counts[key] = mcp_counts.get(key, 0) + 1
+        for override in mcp_overrides:
+            project_id = getattr(override, "project_id", None)
+            if project_id is not None:
+                key = int(project_id)
+                mcp_counts[key] = mcp_counts.get(key, 0) + 1
+
         summaries: list[dict] = []
         for project in projects:
             general_count = _general_override_count(project)
             agents_count = template_counts.get(int(project.id), 0)
+            mcp_count = mcp_counts.get(int(project.id), 0)
             sections = {
                 "general": general_count,
                 "commands": 0,
                 "plugins": 0,
                 "agents": agents_count,
-                "mcp": 0,
+                "mcp": mcp_count,
                 "workflow": 0,
             }
             summaries.append(

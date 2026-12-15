@@ -8,6 +8,10 @@ from app.application.api.engineering_manager.controllers import (
 )
 from app.application.api.github.controllers import webhook_controller as github_webhook_controller
 from app.application.api.settings.controllers import (
+    mcp_server_controller,
+    project_mcp_server_controller,
+)
+from app.application.api.settings.controllers import (
     summary_controller as settings_summary_controller,
 )
 from app.application.api.tasks.controllers import task_controller
@@ -27,6 +31,19 @@ router.patch("/api/engineering-manager", engineering_manager_controller.update)
 router.post("/api/engineering-manager/restart", engineering_manager_restart_controller.store)
 
 router.get("/api/settings/summary", settings_summary_controller.show)
+
+router.get("/api/mcp-servers", mcp_server_controller.index)
+router.post("/api/mcp-servers", mcp_server_controller.store)
+router.patch("/api/mcp-servers/{server_id}", mcp_server_controller.update)
+router.delete("/api/mcp-servers/{server_id}", mcp_server_controller.destroy)
+router.get("/api/projects/{project_id}/mcp-servers", project_mcp_server_controller.index)
+router.post("/api/projects/{project_id}/mcp-servers", project_mcp_server_controller.store)
+router.patch(
+    "/api/projects/{project_id}/mcp-servers/{server_id}", project_mcp_server_controller.update
+)
+router.delete(
+    "/api/projects/{project_id}/mcp-servers/{server_id}", project_mcp_server_controller.destroy
+)
 
 router.get("/api/workspaces", workspace_controller.index)
 router.post("/api/workspaces", workspace_controller.store)
