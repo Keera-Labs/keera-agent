@@ -1,3 +1,4 @@
+import datetime
 import json
 import tempfile
 import tomllib
@@ -226,16 +227,22 @@ class TestMcpProviderConfigWriter(TestCase, DatabaseTransaction):
                 gemini_settings_path=gemini_path,
                 use_defaults=False,
             )
-            result = await McpConfigSyncAction.prepare(
+            project_result = await McpConfigSyncAction.prepare(
                 writer=writer, project_id=project.id
             ).handle()
-            self.assertEqual(result["projects"], 1)
-            self.assertEqual(result["codex"], 1)
-            self.assertEqual(result["gemini"], 1)
+            self.assertEqual(project_result["projects"], 1)
+            self.assertEqual(project_result["codex"], 0)
+            self.assertEqual(project_result["gemini"], 0)
+            self.assertFalse(codex_path.exists())
+            self.assertFalse(gemini_path.exists())
 
             project_mcp = json.loads((project_dir / ".mcp.json").read_text(encoding="utf-8"))
             self.assertNotIn("github-sync", project_mcp["mcpServers"])
             self.assertIn("project-postgres", project_mcp["mcpServers"])
+
+            global_result = await McpConfigSyncAction.prepare(writer=writer).handle()
+            self.assertEqual(global_result["codex"], 1)
+            self.assertEqual(global_result["gemini"], 1)
 
             codex_data = tomllib.loads(codex_path.read_text(encoding="utf-8"))
             self.assertIn("github-sync", codex_data["mcp_servers"])
@@ -244,3 +251,164 @@ class TestMcpProviderConfigWriter(TestCase, DatabaseTransaction):
             gemini_data = json.loads(gemini_path.read_text(encoding="utf-8"))
             self.assertIn("github-sync", gemini_data["mcpServers"])
             self.assertNotIn("project-postgres", gemini_data["mcpServers"])
+
+    def test_malformed_existing_config_files_are_not_overwritten(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            project_dir = root / "repo"
+            project_dir.mkdir()
+            claude_path = project_dir / ".mcp.json"
+            claude_raw = "{ invalid json"
+            claude_path.write_text(claude_raw, encoding="utf-8")
+
+            gemini_path = root / "gemini" / "settings.json"
+            gemini_path.parent.mkdir(parents=True)
+            gemini_raw = "[1, 2, 3]"
+            gemini_path.write_text(gemini_raw, encoding="utf-8")
+
+            codex_path = root / "codex" / "config.toml"
+            codex_path.parent.mkdir(parents=True)
+            codex_raw = "[mcp_servers\nbroken = true\n"
+            codex_path.write_text(codex_raw, encoding="utf-8")
+
+            servers = [
+                SyncableMcpServer(
+                    name="github",
+                    transport="stdio",
+                    command="npx",
+                    args=["server-github"],
+                    url=None,
+                    env={},
+                    enabled=True,
+                    providers=["claude", "codex", "gemini"],
+                )
+            ]
+
+            self.assertFalse(sync_claude_mcp_json(project_dir, servers, {"github"}))
+            self.assertEqual(claude_path.read_text(encoding="utf-8"), claude_raw)
+
+            self.assertFalse(sync_gemini_settings_json(gemini_path, servers, {"github"}))
+            self.assertEqual(gemini_path.read_text(encoding="utf-8"), gemini_raw)
+
+            self.assertFalse(sync_codex_config_toml(codex_path, servers, {"github"}))
+            self.assertEqual(codex_path.read_text(encoding="utf-8"), codex_raw)
+
+    def test_codex_config_toml_preserves_datetime_date_and_time_values(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config_path = Path(tmp) / "config.toml"
+            config_path.write_text(
+                "\n".join(
+                    [
+                        'model = "gpt-5"',
+                        "updated_at = 2026-12-15T10:30:00Z",
+                        "local_dt = 2026-12-15T10:30:00",
+                        "release_date = 2026-12-15",
+                        "daily_time = 09:15:00",
+                        "",
+                        "[mcp_servers.keera-agent-mcp]",
+                        'url = "http://127.0.0.1:4545/mcp"',
+                        "",
+                    ]
+                ),
+                encoding="utf-8",
+            )
+
+            servers = [
+                SyncableMcpServer(
+                    name="github",
+                    transport="stdio",
+                    command="npx",
+                    args=["server-github"],
+                    url=None,
+                    env={},
+                    enabled=True,
+                    providers=["codex"],
+                )
+            ]
+
+            self.assertTrue(sync_codex_config_toml(config_path, servers, {"github"}))
+            parsed = tomllib.loads(config_path.read_text(encoding="utf-8"))
+            self.assertEqual(
+                parsed["updated_at"],
+                datetime.datetime(2026, 12, 15, 10, 30, 0, tzinfo=datetime.timezone.utc),
+            )
+            self.assertEqual(parsed["local_dt"], datetime.datetime(2026, 12, 15, 10, 30, 0))
+            self.assertEqual(parsed["release_date"], datetime.date(2026, 12, 15))
+            self.assertEqual(parsed["daily_time"], datetime.time(9, 15, 0))
+            self.assertIn("github", parsed["mcp_servers"])
+            self.assertIn("keera-agent-mcp", parsed["mcp_servers"])
+            self.assertFalse(sync_codex_config_toml(config_path, servers, {"github"}))
+
+    async def test_project_only_server_does_not_delete_unmanaged_entries_in_other_scopes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            project_a_dir = root / "project-a"
+            project_b_dir = root / "project-b"
+            project_a_dir.mkdir()
+            project_b_dir.mkdir()
+            codex_path = root / "codex" / "config.toml"
+            codex_path.parent.mkdir(parents=True)
+            gemini_path = root / "gemini" / "settings.json"
+            gemini_path.parent.mkdir(parents=True)
+
+            (project_a_dir / ".mcp.json").write_text(
+                json.dumps(
+                    {
+                        "mcpServers": {
+                            "shared-tool": {"command": "node", "args": ["manual.js"]},
+                        }
+                    }
+                ),
+                encoding="utf-8",
+            )
+            codex_path.write_text(
+                '[mcp_servers.shared-tool]\ncommand = "node"\nargs = ["manual.js"]\n',
+                encoding="utf-8",
+            )
+            gemini_path.write_text(
+                json.dumps(
+                    {
+                        "mcpServers": {
+                            "shared-tool": {"command": "node", "args": ["manual.js"]},
+                        }
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+            project_a = await ProjectFactory.new().create(path=str(project_a_dir))
+            project_b = await ProjectFactory.new().create(path=str(project_b_dir))
+            await McpServerFactory.new().create(
+                project_id=project_b.id,
+                name="shared-tool",
+                command="uvx",
+                args=["project-b-tool"],
+                enabled=True,
+                providers=["claude"],
+            )
+
+            writer = ProviderMcpConfigWriter(
+                codex_config_path=codex_path,
+                gemini_settings_path=gemini_path,
+                use_defaults=False,
+            )
+
+            project_sync = await McpConfigSyncAction.prepare(
+                writer=writer, project_id=project_b.id
+            ).handle()
+            self.assertEqual(project_sync["codex"], 0)
+            self.assertEqual(project_sync["gemini"], 0)
+            self.assertEqual(project_sync["projects"], 1)
+
+            await McpConfigSyncAction.prepare(writer=writer).handle()
+
+            project_a_mcp = json.loads((project_a_dir / ".mcp.json").read_text(encoding="utf-8"))
+            self.assertEqual(
+                project_a_mcp["mcpServers"]["shared-tool"],
+                {"command": "node", "args": ["manual.js"]},
+            )
+            codex_data = tomllib.loads(codex_path.read_text(encoding="utf-8"))
+            self.assertIn("shared-tool", codex_data["mcp_servers"])
+            gemini_data = json.loads(gemini_path.read_text(encoding="utf-8"))
+            self.assertIn("shared-tool", gemini_data["mcpServers"])
+            self.assertIsNotNone(project_a.id)

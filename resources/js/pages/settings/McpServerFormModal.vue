@@ -28,6 +28,7 @@ const command = ref('')
 const argsText = ref('')
 const url = ref('')
 const envText = ref('')
+const initialEnvText = ref('')
 const providers = ref<McpProvider[]>(['claude', 'codex', 'gemini'])
 const validationError = ref('')
 
@@ -42,6 +43,7 @@ function hydrate() {
         envText.value = Object.entries(props.initial.env ?? {})
             .map(([key, val]) => `${key}=${val}`)
             .join('\n')
+        initialEnvText.value = envText.value
         providers.value = [...(props.initial.providers ?? ['claude', 'codex', 'gemini'])]
         return
     }
@@ -51,6 +53,7 @@ function hydrate() {
     argsText.value = ''
     url.value = ''
     envText.value = ''
+    initialEnvText.value = ''
     providers.value = ['claude', 'codex', 'gemini']
 }
 
@@ -110,17 +113,21 @@ function handleSubmit() {
         .split(/\s+/)
         .filter(Boolean)
 
-    emit('submit', {
+    const payload: McpServerStorePayload = {
         name: trimmedName,
         transport: transport.value,
         command: transport.value === 'stdio' ? command.value.trim() : null,
         args: transport.value === 'stdio' ? args : [],
         url: transport.value === 'http' ? url.value.trim() : null,
-        env: parseEnv(envText.value),
         providers: providers.value,
         enabled: props.initial ? props.initial.enabled : true,
         source: props.initial ? props.initial.source : 'user',
-    })
+    }
+    if (props.mode !== 'edit' || envText.value !== initialEnvText.value) {
+        payload.env = parseEnv(envText.value)
+    }
+
+    emit('submit', payload)
 }
 </script>
 
@@ -240,6 +247,9 @@ function handleSubmit() {
                         placeholder="GITHUB_TOKEN=..."
                         class="p-2.5 rounded-lg border border-[#E2E0DA] text-[12.5px] font-mono focus:outline-none focus:border-[#1F1F1E]"
                     />
+                    <span v-if="mode === 'edit'" class="text-[11.5px] text-[#6B6A66]">
+                        Masked secret values are preserved unless replaced or removed.
+                    </span>
                 </div>
 
                 <div class="flex flex-col gap-1.5">

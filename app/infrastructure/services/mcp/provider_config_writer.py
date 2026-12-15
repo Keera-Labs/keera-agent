@@ -1,4 +1,7 @@
+import copy
+import datetime
 import json
+import logging
 import os
 import re
 import sys
@@ -11,6 +14,7 @@ from app.domain.settings.constants.mcp import RESERVED_MCP_NAMES
 from app.domain.settings.data.mcp_config_writer import SyncableMcpServer
 from app.utils.json_utils import atomic_write_json
 
+logger = logging.getLogger(__name__)
 _BARE_TOML_KEY = re.compile(r"^[A-Za-z0-9_-]+$")
 
 
@@ -34,14 +38,32 @@ def default_gemini_settings_path() -> Path | None:
     return base / ".gemini" / "settings.json"
 
 
-def _load_json_dict(path: Path) -> dict[str, Any]:
+def _load_json_dict(path: Path) -> dict[str, Any] | None:
     if not path.exists():
         return {}
     try:
         parsed = json.loads(path.read_text(encoding="utf-8"))
-    except (json.JSONDecodeError, OSError):
+    except (json.JSONDecodeError, OSError, UnicodeDecodeError):
+        logger.warning("Skipping MCP config sync; failed to read JSON file: %s", path)
+        return None
+    if not isinstance(parsed, dict):
+        logger.warning("Skipping MCP config sync; JSON root is not an object: %s", path)
+        return None
+    return parsed
+
+
+def _load_toml_dict(path: Path) -> dict[str, Any] | None:
+    if not path.exists():
         return {}
-    return parsed if isinstance(parsed, dict) else {}
+    try:
+        parsed = tomllib.loads(path.read_text(encoding="utf-8"))
+    except (tomllib.TOMLDecodeError, OSError, UnicodeDecodeError):
+        logger.warning("Skipping MCP config sync; failed to read TOML file: %s", path)
+        return None
+    if not isinstance(parsed, dict):
+        logger.warning("Skipping MCP config sync; TOML root is not a table: %s", path)
+        return None
+    return parsed
 
 
 def _claude_entry(server: SyncableMcpServer) -> dict[str, Any]:
@@ -84,6 +106,8 @@ def _format_toml_value(value: Any) -> str:
         return str(value)
     if isinstance(value, float):
         return repr(value)
+    if isinstance(value, (datetime.datetime, datetime.date, datetime.time)):
+        return value.isoformat()
     if isinstance(value, str):
         return json.dumps(value)
     if isinstance(value, list):
@@ -158,7 +182,9 @@ def sync_claude_mcp_json(
 
     mcp_path = expanded / ".mcp.json"
     original = _load_json_dict(mcp_path)
-    updated = json.loads(json.dumps(original))
+    if original is None:
+        return False
+    updated = copy.deepcopy(original)
     existing_servers = updated.get("mcpServers")
     if not isinstance(existing_servers, dict):
         existing_servers = {}
@@ -167,11 +193,13 @@ def sync_claude_mcp_json(
     active_by_name = {
         server.name: server
         for server in servers
-        if server.enabled and "claude" in server.providers and server.name not in RESERVED_MCP_NAMES
+        if server.enabled
+        and "claude" in server.providers
+        and server.name.lower() not in RESERVED_MCP_NAMES
     }
 
     for name in managed_names | set(active_by_name.keys()):
-        if name in RESERVED_MCP_NAMES:
+        if name.lower() in RESERVED_MCP_NAMES:
             continue
         if name in active_by_name:
             existing_servers[name] = _claude_entry(active_by_name[name])
@@ -196,7 +224,9 @@ def sync_gemini_settings_json(
         return False
 
     original = _load_json_dict(settings_path)
-    updated = json.loads(json.dumps(original))
+    if original is None:
+        return False
+    updated = copy.deepcopy(original)
     existing_servers = updated.get("mcpServers")
     if not isinstance(existing_servers, dict):
         existing_servers = {}
@@ -205,11 +235,13 @@ def sync_gemini_settings_json(
     active_by_name = {
         server.name: server
         for server in servers
-        if server.enabled and "gemini" in server.providers and server.name not in RESERVED_MCP_NAMES
+        if server.enabled
+        and "gemini" in server.providers
+        and server.name.lower() not in RESERVED_MCP_NAMES
     }
 
     for name in managed_names | set(active_by_name.keys()):
-        if name in RESERVED_MCP_NAMES:
+        if name.lower() in RESERVED_MCP_NAMES:
             continue
         if name in active_by_name:
             existing_servers[name] = _gemini_entry(active_by_name[name])
@@ -234,16 +266,11 @@ def sync_codex_config_toml(
     if config_path is None:
         return False
 
-    original: dict[str, Any] = {}
-    if config_path.exists():
-        try:
-            parsed = tomllib.loads(config_path.read_text(encoding="utf-8"))
-            if isinstance(parsed, dict):
-                original = parsed
-        except (tomllib.TOMLDecodeError, OSError):
-            original = {}
+    original = _load_toml_dict(config_path)
+    if original is None:
+        return False
 
-    updated = json.loads(json.dumps(original))
+    updated = copy.deepcopy(original)
     existing_servers = updated.get("mcp_servers")
     if not isinstance(existing_servers, dict):
         existing_servers = {}
@@ -251,11 +278,13 @@ def sync_codex_config_toml(
     active_by_name = {
         server.name: server
         for server in servers
-        if server.enabled and "codex" in server.providers and server.name not in RESERVED_MCP_NAMES
+        if server.enabled
+        and "codex" in server.providers
+        and server.name.lower() not in RESERVED_MCP_NAMES
     }
 
     for name in managed_names | set(active_by_name.keys()):
-        if name in RESERVED_MCP_NAMES:
+        if name.lower() in RESERVED_MCP_NAMES:
             continue
         if name in active_by_name:
             existing_servers[name] = _codex_entry(active_by_name[name])

@@ -7,6 +7,7 @@ from app.domain.settings.services.mcp_resolution import (
     normalize_providers,
     parse_json_dict,
     parse_json_list,
+    redact_env_values,
 )
 
 
@@ -27,7 +28,7 @@ def serialize_mcp_server_attributes(server: McpServer) -> dict:
         "command": data.get("command"),
         "args": parse_json_list(data.get("args")),
         "url": data.get("url"),
-        "env": parse_json_dict(data.get("env")),
+        "env": redact_env_values(parse_json_dict(data.get("env"))),
         "enabled": as_bool(data.get("enabled"), default=True),
         "providers": normalize_providers(data.get("providers")),
         "source": data.get("source") or "user",

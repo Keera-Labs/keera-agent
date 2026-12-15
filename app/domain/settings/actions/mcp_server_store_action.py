@@ -1,3 +1,6 @@
+import re
+from urllib.parse import urlparse
+
 from app.domain.settings.constants.mcp import (
     MCP_PROVIDERS,
     MCP_SOURCES,
@@ -14,6 +17,16 @@ from app.domain.settings.services.mcp_resolution import (
 )
 from app.models.Project import Project
 
+_ENV_KEY_PATTERN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+def _has_control_chars(value: str) -> bool:
+    return any(ord(ch) < 32 or ord(ch) == 127 for ch in value)
+
+
+def _has_whitespace_or_control_chars(value: str) -> bool:
+    return any(ch.isspace() or ord(ch) < 32 or ord(ch) == 127 for ch in value)
+
 
 def validate_mcp_server_fields(
     name: str,
@@ -21,20 +34,45 @@ def validate_mcp_server_fields(
     command: str | None,
     url: str | None,
     source: str,
+    args: list[str] | None = None,
+    env: dict[str, str] | None = None,
 ) -> None:
+    if _has_control_chars(name):
+        raise McpServerValidationError("Server name cannot contain control characters.")
     cleaned_name = name.strip()
     if not cleaned_name:
         raise McpServerValidationError("Server name is required.")
-    if cleaned_name in RESERVED_MCP_NAMES:
+    if cleaned_name.lower() in RESERVED_MCP_NAMES:
         raise McpServerValidationError(f"Server name '{cleaned_name}' is reserved by keera.")
     if transport not in MCP_TRANSPORTS:
         raise McpServerValidationError("Transport must be 'stdio' or 'http'.")
     if source not in MCP_SOURCES:
         raise McpServerValidationError("Source must be 'user' or 'plugin'.")
-    if transport == "stdio" and not (command and command.strip()):
-        raise McpServerValidationError("Command is required for stdio transport.")
-    if transport == "http" and not (url and url.strip()):
-        raise McpServerValidationError("URL is required for http transport.")
+    if transport == "stdio":
+        if command is None or not command.strip():
+            raise McpServerValidationError("Command is required for stdio transport.")
+        if _has_whitespace_or_control_chars(command):
+            raise McpServerValidationError(
+                "Command cannot contain whitespace or control characters."
+            )
+        for arg in args or []:
+            if _has_control_chars(arg):
+                raise McpServerValidationError("Arguments cannot contain control characters.")
+    if transport == "http":
+        if url is None or not url.strip():
+            raise McpServerValidationError("URL is required for http transport.")
+        if _has_whitespace_or_control_chars(url):
+            raise McpServerValidationError("URL cannot contain whitespace or control characters.")
+        parsed = urlparse(url)
+        if parsed.scheme not in ("http", "https") or not parsed.netloc or not parsed.hostname:
+            raise McpServerValidationError("URL must be a valid http or https URL.")
+    for key, val in (env or {}).items():
+        if not _ENV_KEY_PATTERN.match(key):
+            raise McpServerValidationError(f"Invalid environment variable name '{key}'.")
+        if "\x00" in val:
+            raise McpServerValidationError(
+                f"Environment variable '{key}' cannot contain null bytes."
+            )
 
 
 class McpServerStoreAction:
@@ -51,18 +89,20 @@ class McpServerStoreAction:
         if self.project_id is not None:
             await Project.find_or_fail(self.project_id)
 
-        name = str(self.payload.get("name") or "").strip()
+        raw_name = str(self.payload.get("name") or "")
+        name = raw_name.strip()
         transport = str(self.payload.get("transport") or "stdio")
-        command = self.payload.get("command")
-        command = command.strip() if isinstance(command, str) and command.strip() else None
-        url = self.payload.get("url")
-        url = url.strip() if isinstance(url, str) and url.strip() else None
+        raw_command = self.payload.get("command")
+        command = raw_command if isinstance(raw_command, str) else None
+        raw_url = self.payload.get("url")
+        url = raw_url if isinstance(raw_url, str) else None
         source = str(self.payload.get("source") or "user")
+        args = parse_json_list(self.payload.get("args")) if transport == "stdio" else []
+        env = parse_json_dict(self.payload.get("env"))
 
-        validate_mcp_server_fields(name, transport, command, url, source)
+        validate_mcp_server_fields(raw_name, transport, command, url, source, args=args, env=env)
 
-        existing = await self.servers.find_by_name_in_scope(name, self.project_id)
-        if existing is not None:
+        if await self.servers.has_name_collision(name, self.project_id):
             raise McpServerConflictError(f"An MCP server named '{name}' already exists.")
 
         raw_providers = self.payload.get("providers")
@@ -76,9 +116,9 @@ class McpServerStoreAction:
                 "name": name,
                 "transport": transport,
                 "command": command if transport == "stdio" else None,
-                "args": parse_json_list(self.payload.get("args")) if transport == "stdio" else [],
+                "args": args,
                 "url": url if transport == "http" else None,
-                "env": parse_json_dict(self.payload.get("env")),
+                "env": env,
                 "enabled": bool(self.payload.get("enabled", True)),
                 "providers": providers,
                 "source": source,

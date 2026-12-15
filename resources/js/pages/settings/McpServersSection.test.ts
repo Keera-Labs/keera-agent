@@ -4,6 +4,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import GlobalMcpServersSection from './GlobalMcpServersSection.vue'
+import McpServerFormModal from './McpServerFormModal.vue'
 import ProjectMcpServersSection from './ProjectMcpServersSection.vue'
 import { findSection } from './registry'
 
@@ -185,5 +186,48 @@ describe('ProjectMcpServersSection', () => {
         await wrapper.get('[data-testid="project-mcp-reset-github"]').trigger('click')
         await flushPromises()
         expect(mockHttpDelete).toHaveBeenCalledWith('/api/projects/7/mcp-servers/1')
+    })
+})
+
+describe('McpServerFormModal', () => {
+    it('omits unchanged masked env on edit and submits env when modified', async () => {
+        const wrapper = mount(McpServerFormModal, {
+            props: {
+                open: true,
+                mode: 'edit',
+                scope: 'global',
+                initial: {
+                    id: 10,
+                    project_id: null,
+                    name: 'github',
+                    transport: 'stdio',
+                    command: 'npx',
+                    args: ['-y', 'server-github'],
+                    url: null,
+                    env: { GITHUB_TOKEN: '••••••••', ENV_REF: '$MY_VAR' },
+                    enabled: true,
+                    providers: ['claude'],
+                    source: 'user',
+                },
+            },
+        })
+
+        expect(wrapper.text()).toContain('Masked secret values are preserved')
+        const envInput = wrapper.get('#mcp-env')
+        expect((envInput.element as HTMLTextAreaElement).value).toBe(
+            'GITHUB_TOKEN=••••••••\nENV_REF=$MY_VAR',
+        )
+
+        await wrapper.get('form').trigger('submit')
+        const firstEmitted = wrapper.emitted('submit')?.[0]?.[0] as Record<string, unknown>
+        expect(firstEmitted).not.toHaveProperty('env')
+
+        await envInput.setValue('GITHUB_TOKEN=••••••••\nNEW_KEY=secret-val')
+        await wrapper.get('form').trigger('submit')
+        const secondEmitted = wrapper.emitted('submit')?.[1]?.[0] as Record<string, unknown>
+        expect(secondEmitted.env).toEqual({
+            GITHUB_TOKEN: '••••••••',
+            NEW_KEY: 'secret-val',
+        })
     })
 })

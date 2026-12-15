@@ -1,8 +1,12 @@
 import json
+import re
 from dataclasses import dataclass
 
-from app.domain.settings.constants.mcp import MCP_PROVIDERS
+from app.domain.settings.constants.mcp import MCP_PROVIDERS, REDACTED_ENV_VALUE
+from app.domain.settings.exceptions import McpServerValidationError
 from app.domain.settings.models import McpServer, ProjectMcpOverride
+
+_ENV_VAR_REF_PATTERN = re.compile(r"^\$(?:[A-Za-z_][A-Za-z0-9_]*|\{[A-Za-z_][A-Za-z0-9_]*\})$")
 
 
 def parse_json_list(value) -> list[str]:
@@ -50,6 +54,37 @@ def as_bool(value, default: bool = True) -> bool:
     return (
         bool(int(value)) if isinstance(value, (int, str)) and str(value).isdigit() else bool(value)
     )
+
+
+def is_env_var_reference(value: str) -> bool:
+    return bool(_ENV_VAR_REF_PATTERN.match(value))
+
+
+def redact_env_values(env: dict[str, str]) -> dict[str, str]:
+    redacted: dict[str, str] = {}
+    for key, val in env.items():
+        if val == "" or is_env_var_reference(val):
+            redacted[key] = val
+        else:
+            redacted[key] = REDACTED_ENV_VALUE
+    return redacted
+
+
+def merge_redacted_env(
+    incoming: dict[str, str],
+    existing: dict[str, str],
+) -> dict[str, str]:
+    merged: dict[str, str] = {}
+    for key, val in incoming.items():
+        if val == REDACTED_ENV_VALUE:
+            if key not in existing:
+                raise McpServerValidationError(
+                    f"Environment variable '{key}' cannot use the redacted placeholder without an existing value."
+                )
+            merged[key] = existing[key]
+        else:
+            merged[key] = val
+    return merged
 
 
 @dataclass(frozen=True)

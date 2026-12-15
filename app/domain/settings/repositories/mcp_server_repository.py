@@ -38,6 +38,25 @@ class McpServerRepository:
             query = query.where("project_id", project_id)
         return await query.first()
 
+    async def has_name_collision(
+        self,
+        name: str,
+        project_id: int | None,
+        exclude_id: int | None = None,
+    ) -> bool:
+        if project_id is None:
+            matches = list(await McpServer.where("name", name).get())
+            return any(exclude_id is None or int(row.id) != exclude_id for row in matches)
+
+        same_project = await self.find_by_name_in_scope(name, project_id)
+        if same_project is not None and (exclude_id is None or int(same_project.id) != exclude_id):
+            return True
+
+        global_match = await self.find_by_name_in_scope(name, None)
+        return global_match is not None and (
+            exclude_id is None or int(global_match.id) != exclude_id
+        )
+
     async def effective_for_project(self, project_id: int) -> list[EffectiveMcpServer]:
         global_servers = await self.all_global()
         project_servers = await self.for_project_only(project_id)

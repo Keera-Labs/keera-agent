@@ -1,6 +1,8 @@
 from fastapi_startkit.masoniteorm.testing import DatabaseTransaction
 
+from app.domain.settings.constants.mcp import REDACTED_ENV_VALUE
 from app.domain.settings.models import McpServer, ProjectMcpOverride
+from app.domain.settings.services.mcp_resolution import parse_json_dict
 from databases.factories.mcp_server_factory import McpServerFactory
 from databases.factories.project_factory import ProjectFactory
 from tests.test_case import TestCase
@@ -213,4 +215,220 @@ class TestMcpServerController(TestCase, DatabaseTransaction):
 
         deleted = await self.delete(f"/api/projects/{self.project.id}/mcp-servers/{server_id}")
         deleted.assert_no_content()
+        self.assertEqual(deleted.content, b"")
         self.assertIsNone(await McpServer.find(server_id))
+
+    async def test_env_secrets_are_redacted_in_responses_and_preserved_on_patch(self):
+        created = await self.post(
+            "/api/mcp-servers",
+            json={
+                "name": "secret-server",
+                "transport": "stdio",
+                "command": "npx",
+                "args": ["-y", "server-secret"],
+                "env": {
+                    "API_KEY": "sk-super-secret",
+                    "TOKEN_REF": "$GITHUB_TOKEN",
+                },
+            },
+        )
+        created.assert_ok()
+        server_id = created.json()["data"]["id"]
+        self.assertEqual(
+            created.json()["data"]["attributes"]["env"],
+            {
+                "API_KEY": REDACTED_ENV_VALUE,
+                "TOKEN_REF": "$GITHUB_TOKEN",
+            },
+        )
+
+        global_listed = await self.get("/api/mcp-servers")
+        global_listed.assert_ok()
+        global_row = next(
+            row for row in global_listed.json()["data"] if int(row["id"]) == int(server_id)
+        )
+        self.assertEqual(global_row["attributes"]["env"]["API_KEY"], REDACTED_ENV_VALUE)
+        self.assertEqual(global_row["attributes"]["env"]["TOKEN_REF"], "$GITHUB_TOKEN")
+
+        project_listed = await self.get(f"/api/projects/{self.project.id}/mcp-servers")
+        project_listed.assert_ok()
+        project_row = next(
+            row for row in project_listed.json()["data"] if int(row["id"]) == int(server_id)
+        )
+        self.assertEqual(project_row["attributes"]["env"]["API_KEY"], REDACTED_ENV_VALUE)
+
+        stored = await McpServer.find(server_id)
+        self.assertEqual(parse_json_dict(stored.env)["API_KEY"], "sk-super-secret")
+
+        toggle_res = await self.patch(
+            f"/api/mcp-servers/{server_id}",
+            json={"enabled": False},
+        )
+        toggle_res.assert_ok()
+        self.assertEqual(
+            toggle_res.json()["data"]["attributes"]["env"]["API_KEY"], REDACTED_ENV_VALUE
+        )
+        stored_after_toggle = await McpServer.find(server_id)
+        self.assertEqual(parse_json_dict(stored_after_toggle.env)["API_KEY"], "sk-super-secret")
+
+        preserve_res = await self.patch(
+            f"/api/mcp-servers/{server_id}",
+            json={
+                "env": {
+                    "API_KEY": REDACTED_ENV_VALUE,
+                    "NEW_SECRET": "fresh-value",
+                }
+            },
+        )
+        preserve_res.assert_ok()
+        self.assertEqual(
+            preserve_res.json()["data"]["attributes"]["env"],
+            {
+                "API_KEY": REDACTED_ENV_VALUE,
+                "NEW_SECRET": REDACTED_ENV_VALUE,
+            },
+        )
+        stored_after_preserve = await McpServer.find(server_id)
+        self.assertEqual(
+            parse_json_dict(stored_after_preserve.env),
+            {
+                "API_KEY": "sk-super-secret",
+                "NEW_SECRET": "fresh-value",
+            },
+        )
+
+        rotate_res = await self.patch(
+            f"/api/mcp-servers/{server_id}",
+            json={"env": {"API_KEY": "sk-rotated"}},
+        )
+        rotate_res.assert_ok()
+        self.assertEqual(
+            rotate_res.json()["data"]["attributes"]["env"],
+            {"API_KEY": REDACTED_ENV_VALUE},
+        )
+        stored_after_rotate = await McpServer.find(server_id)
+        self.assertEqual(parse_json_dict(stored_after_rotate.env), {"API_KEY": "sk-rotated"})
+
+    async def test_validation_rejects_unsafe_url_command_args_name_and_env_keys(self):
+        invalid_payloads = [
+            {"name": "KEERA", "transport": "stdio", "command": "npx"},
+            {"name": "Keera-Agent-Mcp", "transport": "stdio", "command": "npx"},
+            {"name": "bad\nname", "transport": "stdio", "command": "npx"},
+            {"name": "bad\x00name", "transport": "stdio", "command": "npx"},
+            {"name": "bad-cmd-space", "transport": "stdio", "command": "npx --yes"},
+            {"name": "bad-cmd-newline", "transport": "stdio", "command": "npx\nrm"},
+            {"name": "bad-cmd-null", "transport": "stdio", "command": "npx\x00"},
+            {"name": "bad-arg-newline", "transport": "stdio", "command": "npx", "args": ["a\nb"]},
+            {"name": "bad-arg-null", "transport": "stdio", "command": "npx", "args": ["a\x00b"]},
+            {"name": "bad-url-js", "transport": "http", "url": "javascript:alert(1)"},
+            {"name": "bad-url-file", "transport": "http", "url": "file:///etc/passwd"},
+            {"name": "bad-url-malformed", "transport": "http", "url": "not-a-url"},
+            {"name": "bad-url-no-host", "transport": "http", "url": "https://"},
+            {"name": "bad-url-space", "transport": "http", "url": "https://example.com/a b"},
+            {"name": "bad-url-newline", "transport": "http", "url": "https://example.com\n"},
+            {"name": "bad-env-empty", "transport": "stdio", "command": "npx", "env": {"": "v"}},
+            {
+                "name": "bad-env-eq",
+                "transport": "stdio",
+                "command": "npx",
+                "env": {"BAD=KEY": "v"},
+            },
+            {
+                "name": "bad-env-ctrl",
+                "transport": "stdio",
+                "command": "npx",
+                "env": {"BAD\nKEY": "v"},
+            },
+            {
+                "name": "bad-env-val-null",
+                "transport": "stdio",
+                "command": "npx",
+                "env": {"GOOD_KEY": "val\x00"},
+            },
+        ]
+
+        for payload in invalid_payloads:
+            res = await self.post("/api/mcp-servers", json=payload)
+            res.assert_status(422)
+
+    async def test_patch_rejects_explicit_null_on_non_nullable_fields(self):
+        global_server = await McpServerFactory.new().create(
+            name="null-check-global",
+            command="npx",
+            args=["-y", "pkg"],
+            providers=["claude", "codex"],
+            enabled=True,
+        )
+        project_server = await McpServerFactory.new().create(
+            project_id=self.project.id,
+            name="null-check-project",
+            command="uvx",
+            args=["pkg"],
+            providers=["claude"],
+            enabled=True,
+        )
+
+        for field in ("name", "transport", "source", "enabled", "providers", "args", "env"):
+            res = await self.patch(f"/api/mcp-servers/{global_server.id}", json={field: None})
+            res.assert_status(422)
+
+            proj_res = await self.patch(
+                f"/api/projects/{self.project.id}/mcp-servers/{project_server.id}",
+                json={field: None},
+            )
+            proj_res.assert_status(422)
+
+        refreshed = await McpServer.find(global_server.id)
+        self.assertEqual(refreshed.name, "null-check-global")
+        self.assertEqual(refreshed.transport, "stdio")
+        self.assertTrue(bool(refreshed.enabled))
+
+    async def test_cross_scope_name_collision_rejected_with_409(self):
+        other_project = await ProjectFactory.new().create()
+
+        await McpServerFactory.new().create(
+            name="global-shared",
+            command="npx",
+            enabled=True,
+        )
+        project_collision = await self.post(
+            f"/api/projects/{self.project.id}/mcp-servers",
+            json={"name": "global-shared", "transport": "stdio", "command": "uvx"},
+        )
+        project_collision.assert_status(409)
+
+        project_created = await self.post(
+            f"/api/projects/{self.project.id}/mcp-servers",
+            json={"name": "proj-unique", "transport": "stdio", "command": "uvx"},
+        )
+        project_created.assert_ok()
+        project_server_id = project_created.json()["data"]["id"]
+
+        project_rename_collision = await self.patch(
+            f"/api/projects/{self.project.id}/mcp-servers/{project_server_id}",
+            json={"name": "global-shared"},
+        )
+        project_rename_collision.assert_status(409)
+
+        global_collision = await self.post(
+            "/api/mcp-servers",
+            json={"name": "proj-unique", "transport": "stdio", "command": "npx"},
+        )
+        global_collision.assert_status(409)
+
+        other_global = await McpServerFactory.new().create(
+            name="rename-me-global",
+            command="npx",
+            enabled=True,
+        )
+        global_rename_collision = await self.patch(
+            f"/api/mcp-servers/{other_global.id}",
+            json={"name": "proj-unique"},
+        )
+        global_rename_collision.assert_status(409)
+
+        other_project_same_name = await self.post(
+            f"/api/projects/{other_project.id}/mcp-servers",
+            json={"name": "proj-unique", "transport": "stdio", "command": "uvx"},
+        )
+        other_project_same_name.assert_ok()

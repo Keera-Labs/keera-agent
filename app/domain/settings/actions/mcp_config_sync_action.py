@@ -48,26 +48,33 @@ class McpConfigSyncAction:
         )
 
     async def handle(self) -> dict[str, int]:
-        managed_names = (await self.servers.all_server_names()) | self.removed_names
         global_servers = await self.servers.all_global()
-        global_syncable = [_to_syncable(s, as_bool(s.enabled)) for s in global_servers]
+        global_names = {s.name for s in global_servers if getattr(s, "name", None)}
 
-        codex_changed = int(self.writer.sync_codex(global_syncable, managed_names))
-        gemini_changed = int(self.writer.sync_gemini(global_syncable, managed_names))
-
-        projects_changed = 0
-        if self.project_id is not None:
+        codex_changed = 0
+        gemini_changed = 0
+        if self.project_id is None:
+            global_managed_names = global_names | self.removed_names
+            global_syncable = [_to_syncable(s, as_bool(s.enabled)) for s in global_servers]
+            codex_changed = int(self.writer.sync_codex(global_syncable, global_managed_names))
+            gemini_changed = int(self.writer.sync_gemini(global_syncable, global_managed_names))
+            projects = list(await Project.all())
+        else:
             project = await Project.find(self.project_id)
             projects = [project] if project is not None else []
-        else:
-            projects = list(await Project.all())
 
+        projects_changed = 0
         for project in projects:
             if not getattr(project, "path", None):
                 continue
             effective = await self.servers.effective_for_project(int(project.id))
             syncable = [_to_syncable(item.server, item.effective_enabled) for item in effective]
-            if self.writer.sync_project_claude(project.path, syncable, managed_names):
+            project_managed_names = (
+                global_names
+                | {item.server.name for item in effective if getattr(item.server, "name", None)}
+                | self.removed_names
+            )
+            if self.writer.sync_project_claude(project.path, syncable, project_managed_names):
                 projects_changed += 1
 
         return {
