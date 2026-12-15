@@ -1,8 +1,10 @@
 import type { Component } from 'vue'
+import GlobalMcpServersSection from './GlobalMcpServersSection.vue'
 import LegacyAgentsSection from './LegacyAgentsSection.vue'
 import LegacyEditorSection from './LegacyEditorSection.vue'
 import PluginsTab from './PluginsTab.vue'
 import ProjectCommandsSection from './ProjectCommandsSection.vue'
+import ProjectMcpServersSection from './ProjectMcpServersSection.vue'
 import ProvidersTab from './ProvidersTab.vue'
 import SettingsPlaceholder from './SettingsPlaceholder.vue'
 
@@ -71,9 +73,7 @@ export const GLOBAL_SETTINGS_GROUPS: SettingsNavGroup[] = [
                 group: 'ai',
                 scope: 'global',
                 iconPath: SECTION_ICONS.mcp,
-                component: SettingsPlaceholder,
-                placeholder: true,
-                description: 'Global MCP server configuration will appear here.',
+                component: GlobalMcpServersSection,
             },
             {
                 id: 'workflows',
@@ -206,9 +206,7 @@ export const PROJECT_SETTINGS_GROUPS: SettingsNavGroup[] = [
                 group: 'ai',
                 scope: 'project',
                 iconPath: SECTION_ICONS.mcp,
-                component: SettingsPlaceholder,
-                placeholder: true,
-                description: 'Project MCP server overrides will appear here.',
+                component: ProjectMcpServersSection,
                 summaryKey: 'mcp',
             },
             {
