@@ -21,6 +21,44 @@ def slugify(name: str) -> str:
 
 
 PROJECTS_PER_PAGE_MAX = 10
+HEX_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+
+
+def _serialize_project(project: Project) -> dict:
+    return {
+        "id": project.id,
+        "name": project.name,
+        "slug": project.slug,
+        "path": project.path,
+        "language": project.language,
+        "workspace_id": int(project.workspace_id) if project.workspace_id is not None else None,
+        "claude_status": project.claude_status,
+        "color": getattr(project, "color", None),
+        "base_branch": getattr(project, "base_branch", None),
+        "worktrees_dir": getattr(project, "worktrees_dir", None),
+        "worktree_copy_paths": project.worktree_copy_paths or [],
+    }
+
+
+def _optional_trimmed_string(value: object, field_label: str) -> tuple[str | None, str | None]:
+    if value is None:
+        return None, None
+    if not isinstance(value, str):
+        return None, f"{field_label} must be a string"
+    return value.strip() or None, None
+
+
+def _optional_hex_color(value: object) -> tuple[str | None, str | None]:
+    if value is None:
+        return None, None
+    if not isinstance(value, str):
+        return None, "Color must be a hex value like #2F6FB0"
+    cleaned = value.strip()
+    if not cleaned:
+        return None, None
+    if not HEX_COLOR_RE.match(cleaned):
+        return None, "Color must be a hex value like #2F6FB0"
+    return cleaned, None
 
 
 def _int_param(
@@ -51,20 +89,7 @@ async def index(request: Request):
 
     projects = await query.paginate(per_page, page)
 
-    return JSONResponse(
-        [
-            {
-                "id": p.id,
-                "name": p.name,
-                "slug": p.slug,
-                "path": p.path,
-                "language": p.language,
-                "workspace_id": int(p.workspace_id) if p.workspace_id is not None else None,
-                "claude_status": p.claude_status,
-            }
-            for p in projects
-        ]
-    )
+    return JSONResponse([_serialize_project(p) for p in projects])
 
 
 async def validate_path(request: Request):
@@ -108,8 +133,51 @@ async def update(request: Request, project_id: int):
             return _inertia_error(request, {"_": "Project not found"}, 404)
         return JSONResponse({"error": "Project not found"}, status_code=404)
 
+    if "name" in body:
+        raw_name = body["name"]
+        new_name = raw_name.strip() if isinstance(raw_name, str) else ""
+        if not new_name:
+            if is_inertia:
+                return _inertia_error(request, {"_": "Name is required"}, 422)
+            return JSONResponse({"error": "Name is required"}, status_code=422)
+        if new_name != project.name:
+            existing = await Project.where("name", new_name).first()
+            if existing and existing.id != project.id:
+                if is_inertia:
+                    return _inertia_error(
+                        request, {"_": "A project with that name already exists"}, 409
+                    )
+                return JSONResponse(
+                    {"error": "A project with that name already exists"}, status_code=409
+                )
+            project.name = new_name
+
     if "workspace_id" in body:
-        project.workspace_id = body["workspace_id"]  # None = unassign
+        project.workspace_id = body["workspace_id"]
+
+    if "color" in body:
+        parsed_color, color_error = _optional_hex_color(body["color"])
+        if color_error:
+            if is_inertia:
+                return _inertia_error(request, {"_": color_error}, 422)
+            return JSONResponse({"error": color_error}, status_code=422)
+        project.color = parsed_color
+
+    if "base_branch" in body:
+        parsed_branch, branch_error = _optional_trimmed_string(body["base_branch"], "Base branch")
+        if branch_error:
+            if is_inertia:
+                return _inertia_error(request, {"_": branch_error}, 422)
+            return JSONResponse({"error": branch_error}, status_code=422)
+        project.base_branch = parsed_branch
+
+    if "worktrees_dir" in body:
+        parsed_dir, dir_error = _optional_trimmed_string(body["worktrees_dir"], "Worktrees folder")
+        if dir_error:
+            if is_inertia:
+                return _inertia_error(request, {"_": dir_error}, 422)
+            return JSONResponse({"error": dir_error}, status_code=422)
+        project.worktrees_dir = parsed_dir
 
     path_changed = False
     if "path" in body:
@@ -133,15 +201,7 @@ async def update(request: Request, project_id: int):
     if path_changed:
         await McpSettingWriteAction.prepare(project.id).execute()
 
-    project_data = {
-        "id": project.id,
-        "name": project.name,
-        "slug": project.slug,
-        "path": project.path,
-        "language": project.language,
-        "workspace_id": int(project.workspace_id) if project.workspace_id is not None else None,
-        "claude_status": project.claude_status,
-    }
+    project_data = _serialize_project(project)
 
     if is_inertia:
         from fastapi_startkit.inertia.inertia import Inertia
@@ -269,6 +329,26 @@ async def store(request: Request):
             )
         os.makedirs(expanded_path, exist_ok=True)
 
+    parsed_color, color_error = _optional_hex_color(body.get("color"))
+    if color_error:
+        if is_inertia:
+            return _inertia_error(request, {"_": color_error}, 422)
+        return JSONResponse({"error": color_error}, status_code=422)
+
+    parsed_branch, branch_error = _optional_trimmed_string(body.get("base_branch"), "Base branch")
+    if branch_error:
+        if is_inertia:
+            return _inertia_error(request, {"_": branch_error}, 422)
+        return JSONResponse({"error": branch_error}, status_code=422)
+
+    parsed_worktrees_dir, dir_error = _optional_trimmed_string(
+        body.get("worktrees_dir"), "Worktrees folder"
+    )
+    if dir_error:
+        if is_inertia:
+            return _inertia_error(request, {"_": dir_error}, 422)
+        return JSONResponse({"error": dir_error}, status_code=422)
+
     project = await Project.create(
         {
             "name": name,
@@ -276,6 +356,9 @@ async def store(request: Request):
             "path": path,
             "language": language,
             "workspace_id": workspace_id,
+            "color": parsed_color,
+            "base_branch": parsed_branch,
+            "worktrees_dir": parsed_worktrees_dir,
             "last_opened_at": Project.now(),
         }
     )
@@ -310,14 +393,7 @@ async def store(request: Request):
 
     await broadcast_sidebar_changed(SidebarScope.PROJECTS, project.id)
 
-    project_data = {
-        "id": project.id,
-        "name": project.name,
-        "slug": project.slug,
-        "path": project.path,
-        "language": project.language,
-        "workspace_id": int(project.workspace_id) if project.workspace_id is not None else None,
-    }
+    project_data = _serialize_project(project)
 
     if is_inertia:
         from fastapi_startkit.inertia.inertia import Inertia

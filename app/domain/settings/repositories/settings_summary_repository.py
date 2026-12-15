@@ -26,6 +26,8 @@ def _general_override_count(project: Project) -> int:
         count += 1
     if _has_permission_rules(project.permissions_deny):
         count += 1
+    if getattr(project, "base_branch", None) and project.base_branch.strip():
+        count += 1
     return count
 
 

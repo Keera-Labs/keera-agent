@@ -40,6 +40,10 @@ async def _shared_props(**extra) -> dict:
             "workspace_id": int(p.workspace_id) if p.workspace_id is not None else None,
             "claude_status": p.claude_status,
             "system_prompt": p.system_prompt,
+            "color": getattr(p, "color", None),
+            "base_branch": getattr(p, "base_branch", None),
+            "worktrees_dir": getattr(p, "worktrees_dir", None),
+            "worktree_copy_paths": p.worktree_copy_paths or [],
         }
         for p in all_projects
     ]
