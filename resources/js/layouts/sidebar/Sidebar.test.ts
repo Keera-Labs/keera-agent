@@ -650,6 +650,25 @@ describe('Sidebar', () => {
             expect(cards[0].attributes('data-color')).not.toBe(cards[1].attributes('data-color'))
         })
 
+        it('uses the project saved hex color on the sidebar tile when set', async () => {
+            projects[0].color = '#0B6E63'
+            try {
+                const w = await mountSidebar()
+                const cards = w.findAll('[data-testid="project-card"]')
+
+                expect(cards[0].attributes('data-color')).toBe('#0B6E63')
+                const tileStyle = (cards[0].get('[data-testid="project-tile"]').element as HTMLElement).style
+                expect(tileStyle.backgroundColor).toBe('#0B6E63')
+                expect(tileStyle.color).toBe('#FFFFFF')
+
+                const fallback = projectColor(projects[1].id)
+                expect(cards[1].attributes('data-color')).toBe(fallback.name)
+                expect(cards[1].get('[data-testid="project-tile"]').classes()).toContain(fallback.tile)
+            } finally {
+                projects[0].color = undefined
+            }
+        })
+
         it('renders a project without agents as a bare header with no count or chevron', async () => {
             summaries = [summary(1, 10, 'idle')]
             const w = await mountSidebar()

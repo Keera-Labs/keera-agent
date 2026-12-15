@@ -251,4 +251,112 @@ describe('ProjectGeneralSection', () => {
             }),
         )
     })
+
+    it('syncs fields and clears dirty state when switching from project A to project B', async () => {
+        const projectA = makeProject({
+            id: 7,
+            name: 'Project Alpha',
+            slug: 'project-alpha',
+            path: '~/code/alpha',
+            workspace_id: 10,
+            color: '#2F6FB0',
+            base_branch: 'dev',
+            worktrees_dir: '.claude/worktrees',
+            worktree_copy_paths: ['.env'],
+        })
+        const projectB = makeProject({
+            id: 8,
+            name: 'Project Beta',
+            slug: 'project-beta',
+            path: '~/code/beta',
+            workspace_id: 11,
+            color: '#0B6E63',
+            base_branch: 'release',
+            worktrees_dir: '.worktrees',
+            worktree_copy_paths: ['.env.prod'],
+        })
+
+        httpGetMock.mockImplementation((url: string) => {
+            if (url === '/api/settings/general') {
+                return Promise.resolve({
+                    data: { ...DEFAULT_GENERAL_SETTINGS, default_base_branch: 'main' },
+                })
+            }
+            if (url === '/api/projects/7/worktree-files') {
+                return Promise.resolve({ data: { paths: ['.env'] } })
+            }
+            if (url === '/api/projects/8/worktree-files') {
+                return Promise.resolve({ data: { paths: ['.env.prod'] } })
+            }
+            return Promise.resolve({ data: {} })
+        })
+
+        const wrapper = mountSection(projectA)
+        await flushPromises()
+
+        const formStore = useSettingsFormStore()
+        expect(formStore.dirty).toBe(false)
+        expect(
+            (wrapper.get('[data-testid="project-general-name"]').element as HTMLInputElement).value,
+        ).toBe('Project Alpha')
+
+        await wrapper.setProps({ project: projectB })
+        await flushPromises()
+
+        expect(formStore.dirty).toBe(false)
+        expect(
+            (wrapper.get('[data-testid="project-general-name"]').element as HTMLInputElement).value,
+        ).toBe('Project Beta')
+        expect(
+            (wrapper.get('[data-testid="project-general-path"]').element as HTMLInputElement).value,
+        ).toBe('~/code/beta')
+        expect(
+            (wrapper.get('[data-testid="project-general-base-branch"]').element as HTMLInputElement)
+                .value,
+        ).toBe('release')
+        expect(
+            (
+                wrapper.get('[data-testid="project-general-worktrees-dir"]')
+                    .element as HTMLInputElement
+            ).value,
+        ).toBe('.worktrees')
+        expect(wrapper.get('[data-testid="project-general-copy-paths-list"]').text()).toContain(
+            '.env.prod',
+        )
+        expect(wrapper.get('[data-testid="project-general-copy-paths-list"]').text()).not.toContain(
+            '.env\n',
+        )
+    })
+
+    it('hydrates worktree copy paths cleanly when worktreeFilesQuery resolves after mount', async () => {
+        let resolveFiles!: (value: { data: { paths: string[] } }) => void
+        const pendingFiles = new Promise<{ data: { paths: string[] } }>(resolve => {
+            resolveFiles = resolve
+        })
+
+        httpGetMock.mockImplementation((url: string) => {
+            if (url === '/api/settings/general') {
+                return Promise.resolve({
+                    data: { ...DEFAULT_GENERAL_SETTINGS, default_base_branch: 'main' },
+                })
+            }
+            if (url === '/api/projects/7/worktree-files') {
+                return pendingFiles
+            }
+            return Promise.resolve({ data: {} })
+        })
+
+        const project = makeProject({ worktree_copy_paths: undefined })
+        const wrapper = mountSection(project)
+        const formStore = useSettingsFormStore()
+        expect(formStore.dirty).toBe(false)
+
+        resolveFiles({ data: { paths: ['.env', '.env.local'] } })
+        await flushPromises()
+
+        expect(formStore.dirty).toBe(false)
+        const listText = wrapper.get('[data-testid="project-general-copy-paths-list"]').text()
+        expect(listText).toContain('.env')
+        expect(listText).toContain('.env.local')
+    })
 })

@@ -74,29 +74,30 @@ function syncFromServer(source: GeneralSettings) {
     draft.auto_clean_worktrees = source.auto_clean_worktrees
 }
 
-const isDirty = computed(() => {
-    const s = settings.value
+function draftMatches(source: GeneralSettings): boolean {
     return (
-        draft.on_launch !== s.on_launch ||
-        draft.restore_sessions !== s.restore_sessions ||
-        draft.max_agents_running !== s.max_agents_running ||
-        draft.on_agent_question !== s.on_agent_question ||
-        draft.idle_stop_minutes !== s.idle_stop_minutes ||
-        draft.notify_on.agent_asks !== s.notify_on.agent_asks ||
-        draft.notify_on.task_done !== s.notify_on.task_done ||
-        draft.notify_on.task_failed !== s.notify_on.task_failed ||
-        draft.notify_on.pr_ready !== s.notify_on.pr_ready ||
-        draft.notification_sound !== s.notification_sound ||
-        draft.projects_folder.trim() !== s.projects_folder ||
-        draft.default_base_branch.trim() !== s.default_base_branch ||
-        draft.auto_clean_worktrees !== s.auto_clean_worktrees
+        draft.on_launch === source.on_launch &&
+        draft.restore_sessions === source.restore_sessions &&
+        draft.max_agents_running === source.max_agents_running &&
+        draft.on_agent_question === source.on_agent_question &&
+        draft.idle_stop_minutes === source.idle_stop_minutes &&
+        draft.notify_on.agent_asks === source.notify_on.agent_asks &&
+        draft.notify_on.task_done === source.notify_on.task_done &&
+        draft.notify_on.task_failed === source.notify_on.task_failed &&
+        draft.notify_on.pr_ready === source.notify_on.pr_ready &&
+        draft.notification_sound === source.notification_sound &&
+        draft.projects_folder.trim() === source.projects_folder &&
+        draft.default_base_branch.trim() === source.default_base_branch &&
+        draft.auto_clean_worktrees === source.auto_clean_worktrees
     )
-})
+}
+
+const isDirty = computed(() => !draftMatches(settings.value))
 
 watch(
     settings,
-    next => {
-        if (!isDirty.value) {
+    (next, prev) => {
+        if (!prev || draftMatches(prev)) {
             syncFromServer(next)
         }
     },

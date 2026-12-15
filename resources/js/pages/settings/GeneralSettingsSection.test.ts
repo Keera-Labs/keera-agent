@@ -143,4 +143,78 @@ describe('GeneralSettingsSection', () => {
         expect(httpPostMock).toHaveBeenCalledWith('/api/settings/reset', expect.any(Object))
         expect(wrapper.get('[data-testid="general-data-notice"]').text()).toContain('reset')
     })
+
+    it('hydrates saved non-default values cleanly when the query resolves after mount', async () => {
+        let resolveGeneral!: (value: { data: typeof DEFAULT_GENERAL_SETTINGS }) => void
+        const pendingGeneral = new Promise<{ data: typeof DEFAULT_GENERAL_SETTINGS }>(resolve => {
+            resolveGeneral = resolve
+        })
+
+        httpGetMock.mockImplementation((url: string) => {
+            if (url === '/api/settings/general') {
+                return pendingGeneral
+            }
+            return Promise.resolve({ data: {} })
+        })
+
+        const wrapper = mountSection()
+        const formStore = useSettingsFormStore()
+        expect(formStore.dirty).toBe(false)
+
+        resolveGeneral({
+            data: {
+                on_launch: 'inbox',
+                restore_sessions: false,
+                max_agents_running: 8,
+                on_agent_question: 'continue_30m',
+                idle_stop_minutes: '15',
+                notify_on: {
+                    agent_asks: false,
+                    task_done: false,
+                    task_failed: true,
+                    pr_ready: true,
+                },
+                notification_sound: false,
+                projects_folder: '~/work',
+                default_base_branch: 'develop',
+                auto_clean_worktrees: false,
+                app_version: '0.2.0',
+            },
+        })
+        await flushPromises()
+
+        expect(formStore.dirty).toBe(false)
+        expect(wrapper.get('[data-testid="general-launch-inbox"]').attributes('aria-checked')).toBe(
+            'true',
+        )
+        expect(
+            wrapper.get('[data-testid="general-restore-sessions"]').attributes('aria-checked'),
+        ).toBe('false')
+        expect(wrapper.get('[data-testid="general-max-agents-8"]').attributes('aria-checked')).toBe(
+            'true',
+        )
+        expect(
+            wrapper.get('[data-testid="general-on-ask-continue_30m"]').attributes('aria-checked'),
+        ).toBe('true')
+        expect(
+            wrapper.get('[data-testid="general-idle-stop-15"]').attributes('aria-checked'),
+        ).toBe('true')
+        expect(
+            wrapper.get('[data-testid="general-notify-pr_ready"]').attributes('aria-pressed'),
+        ).toBe('true')
+        expect(
+            wrapper.get('[data-testid="general-notification-sound"]').attributes('aria-checked'),
+        ).toBe('false')
+        expect(
+            (wrapper.get('[data-testid="general-projects-folder"]').element as HTMLInputElement)
+                .value,
+        ).toBe('~/work')
+        expect(
+            (wrapper.get('[data-testid="general-default-base-branch"]').element as HTMLInputElement)
+                .value,
+        ).toBe('develop')
+        expect(
+            wrapper.get('[data-testid="general-auto-clean-worktrees"]').attributes('aria-checked'),
+        ).toBe('false')
+    })
 })

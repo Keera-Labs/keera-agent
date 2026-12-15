@@ -108,35 +108,42 @@ function syncCopyPaths(paths: string[]) {
     draft.copy_paths = [...paths]
 }
 
-const projectFieldsDirty = computed(() => {
-    const p = props.project
-    if (!p) return false
-    const serverWorktreesDir = p.worktrees_dir ?? DEFAULT_WORKTREES_DIR
-    const serverBaseBranch = p.base_branch ?? null
-    const serverColor = defaultColorFor(p)
+function draftMatchesProject(project: Project | null): boolean {
+    if (!project) return true
+    const serverWorktreesDir = project.worktrees_dir ?? DEFAULT_WORKTREES_DIR
+    const serverBaseBranch = project.base_branch ?? null
+    const serverColor = defaultColorFor(project)
     return (
-        draft.name.trim() !== p.name ||
-        draft.workspace_id !== (p.workspace_id ?? null) ||
-        (draft.colorTouched && draft.color.toLowerCase() !== serverColor.toLowerCase()) ||
-        draft.path.trim() !== p.path ||
-        draft.base_branch !== serverBaseBranch ||
-        (draft.worktrees_dir.trim() || DEFAULT_WORKTREES_DIR) !== serverWorktreesDir
+        draft.name.trim() === project.name &&
+        draft.workspace_id === (project.workspace_id ?? null) &&
+        (!draft.colorTouched || draft.color.toLowerCase() === serverColor.toLowerCase()) &&
+        draft.path.trim() === project.path &&
+        draft.base_branch === serverBaseBranch &&
+        (draft.worktrees_dir.trim() || DEFAULT_WORKTREES_DIR) === serverWorktreesDir
     )
-})
+}
 
-const copyPathsDirty = computed(() => {
-    const current = serverCopyPaths.value
-    if (draft.copy_paths.length !== current.length) return true
-    return draft.copy_paths.some((item, index) => item !== current[index])
-})
+function draftMatchesCopyPaths(paths: string[]): boolean {
+    if (draft.copy_paths.length !== paths.length) return false
+    return draft.copy_paths.every((item, index) => item === paths[index])
+}
+
+const projectFieldsDirty = computed(() => !draftMatchesProject(props.project))
+
+const copyPathsDirty = computed(() => !draftMatchesCopyPaths(serverCopyPaths.value))
 
 const isDirty = computed(() => projectFieldsDirty.value || copyPathsDirty.value)
 
 watch(
     () => props.project,
-    next => {
-        if (next && !projectFieldsDirty.value) {
+    (next, prev) => {
+        if (!next) return
+        const switchedProject = !prev || next.id !== prev.id
+        if (switchedProject || draftMatchesProject(prev)) {
             syncProject(next)
+        }
+        if (switchedProject) {
+            syncCopyPaths(serverCopyPaths.value)
         }
     },
     { deep: true },
@@ -144,8 +151,8 @@ watch(
 
 watch(
     serverCopyPaths,
-    next => {
-        if (!copyPathsDirty.value) {
+    (next, prev) => {
+        if (!prev || draftMatchesCopyPaths(prev)) {
             syncCopyPaths(next)
         }
     },
