@@ -15,7 +15,9 @@ export const BLOCKED_DIAGRAM_MESSAGE = 'Diagram blocked: it references external 
 const LINE_BREAK_PATTERN = /\r\n|[\r\u000b\u000c\u0085\u2028\u2029]/g
 const SHAPE_BLOCK_START = '@{'
 const SHAPE_BLOCK_KEYS = new Set(['shape', 'label', 'pos', 'w', 'h', 'constraint', 'form', 'animate', 'animation', 'curve', 'ticket', 'assigned', 'priority'])
-const REMOTE_VALUE_PATTERN = /^\s*(?:[a-z][a-z0-9+.-]*:|\/\/|\\\\)/i
+const SHAPE_KEY_PATTERN = /^(?:"([a-z]+)"|'([a-z]+)'|([a-z]+))$/
+const LABEL_VALUE_PATTERN = /^(?:"(?:[^"\\]|\\[^"])*"|'[^'"}]*'|[\w .-]+)$/
+const PLAIN_VALUE_PATTERN = /^(?:"[\w.-]+"|'[\w.-]+'|[\w.-]+)$/
 
 function normalizeLineBreaks(text: string): string {
     return text.replace(LINE_BREAK_PATTERN, '\n')
@@ -27,13 +29,31 @@ export type PreparedMermaidSource =
 
 function decodeEscapes(text: string): string {
     return text
-        .replace(/\\u\{?([0-9a-f]{1,6})\}?/gi, (_m, hex: string) => String.fromCodePoint(parseInt(hex, 16)))
-        .replace(/\\x([0-9a-f]{2})/gi, (_m, hex: string) => String.fromCharCode(parseInt(hex, 16)))
-        .replace(/\\([0-9a-f]{1,6})\s?/gi, (_m, hex: string) => String.fromCodePoint(parseInt(hex, 16)))
-        .replace(/&#x([0-9a-f]+);?/gi, (_m, hex: string) => String.fromCodePoint(parseInt(hex, 16)))
-        .replace(/&#(\d+);?/g, (_m, dec: string) => String.fromCodePoint(Number(dec)))
-        .replace(/(?<![&\w])#(\d+);/g, (_m, dec: string) => String.fromCodePoint(Number(dec)))
-        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .replace(/\\u\{?([0-9a-f]{1,6})\}?/gi, (_m, hex: string) => safeCodePoint(parseInt(hex, 16)))
+        .replace(/\\x([0-9a-f]{2})/gi, (_m, hex: string) => safeCodePoint(parseInt(hex, 16)))
+        .replace(/\\([0-9a-f]{1,6})\s?/gi, (_m, hex: string) => safeCodePoint(parseInt(hex, 16)))
+        .replace(/&#x([0-9a-f]+);?/gi, (_m, hex: string) => safeCodePoint(parseInt(hex, 16)))
+        .replace(/&#(\d+);?/g, (_m, dec: string) => safeCodePoint(Number(dec)))
+        .replace(/(?<![&\w])#(\d+);/g, (_m, dec: string) => safeCodePoint(Number(dec)))
+}
+
+function safeCodePoint(codePoint: number): string {
+    return codePoint <= 0x10ffff ? String.fromCodePoint(codePoint) : ''
+}
+
+function stripComments(text: string): string {
+    return text.replace(/\/\*[\s\S]*?\*\//g, '')
+}
+
+function scanVariants(text: string): string[] {
+    const decoded = normalizeLineBreaks(decodeEscapes(text))
+    return [...new Set([
+        text,
+        decoded,
+        stripComments(text),
+        stripComments(decoded),
+        normalizeLineBreaks(decodeEscapes(stripComments(text))),
+    ])]
 }
 
 function stripFrontmatterConfig(text: string): string {
@@ -54,67 +74,52 @@ function stripFrontmatterConfig(text: string): string {
     })
 }
 
-function splitOutsideQuotes(text: string, separators: string): string[] {
-    const parts: string[] = []
-    let current = ''
-    let quote = ''
-    for (let i = 0; i < text.length; i++) {
-        const char = text[i]
-        if (quote) {
-            if (char === '\\') {
-                current += char + (text[++i] ?? '')
-                continue
-            }
-            if (char === quote) quote = ''
-        } else if (char === '"' || char === "'") {
-            quote = char
-        } else if (separators.includes(char)) {
-            parts.push(current)
-            current = ''
-            continue
-        }
-        current += char
-    }
-    parts.push(current)
-    return parts
-}
-
-function findBlockEnd(text: string, start: number): number {
-    let quote = ''
+function findShapeBlockEnd(text: string, start: number): number {
+    let inString = false
     for (let i = start; i < text.length; i++) {
         const char = text[i]
-        if (quote) {
-            if (char === '\\') i++
-            else if (char === quote) quote = ''
-        } else if (char === '"' || char === "'") {
-            quote = char
-        } else if (char === '}') {
-            return i
-        }
+        if (char === '"') inString = !inString
+        else if (char === '}' && !inString) return i
     }
     return -1
 }
 
-function unquote(value: string): string {
-    const trimmed = value.trim()
-    const quoted = /^(["'])([\s\S]*)\1$/.exec(trimmed)
-    return quoted ? quoted[2] : trimmed
+function splitShapeEntries(body: string): string[] {
+    const entries: string[] = []
+    let current = ''
+    let inString = false
+    for (const char of body) {
+        if (char === '"') inString = !inString
+        if (!inString && (char === ',' || char === '\n')) {
+            entries.push(current)
+            current = ''
+        } else {
+            current += char
+        }
+    }
+    entries.push(current)
+    return entries
+}
+
+function isSafeShapeEntry(entry: string): boolean {
+    const colon = entry.indexOf(':')
+    if (colon === -1) return false
+    const keyMatch = SHAPE_KEY_PATTERN.exec(entry.slice(0, colon).trim())
+    if (!keyMatch) return false
+    const key = keyMatch[1] ?? keyMatch[2] ?? keyMatch[3]
+    const value = entry.slice(colon + 1).trim()
+    if (!SHAPE_BLOCK_KEYS.has(key)) return false
+    return key === 'label' ? LABEL_VALUE_PATTERN.test(value) : PLAIN_VALUE_PATTERN.test(value)
 }
 
 function hasUnsafeShapeBlock(text: string): boolean {
     let from = text.indexOf(SHAPE_BLOCK_START)
     while (from !== -1) {
-        const end = findBlockEnd(text, from + SHAPE_BLOCK_START.length)
+        const bodyStart = from + SHAPE_BLOCK_START.length
+        const end = findShapeBlockEnd(text, bodyStart)
         if (end === -1) return true
-        const body = text.slice(from + SHAPE_BLOCK_START.length, end)
-        for (const entry of splitOutsideQuotes(body, ',;\n')) {
-            if (entry.trim() === '') continue
-            const [rawKey, ...rest] = splitOutsideQuotes(entry, ':')
-            const key = unquote(rawKey).toLowerCase()
-            if (rest.length === 0 || !SHAPE_BLOCK_KEYS.has(key)) return true
-            if (key === 'label') continue
-            if (rest.length !== 1 || REMOTE_VALUE_PATTERN.test(unquote(rest[0]))) return true
-        }
+        const entries = splitShapeEntries(text.slice(bodyStart, end))
+        if (!entries.every(entry => entry.trim() === '' || isSafeShapeEntry(entry))) return true
         from = text.indexOf(SHAPE_BLOCK_START, end)
     }
     return false
@@ -142,9 +147,7 @@ function hasUnsafeTag(text: string): boolean {
 export function prepareMermaidSource(source: string): PreparedMermaidSource {
     const normalized = normalizeLineBreaks(source)
     const text = stripFrontmatterConfig(normalized.replace(DIRECTIVE_PATTERN, '').replace(UNTERMINATED_DIRECTIVE_PATTERN, '')).trim()
-    const decoded = normalizeLineBreaks(decodeEscapes(text))
-    if (hasUnsafeStyleContext(decoded) || hasUnsafeTag(decoded) || hasUnsafeShapeBlock(decoded)) {
-        return { ok: false, error: BLOCKED_DIAGRAM_MESSAGE, blocked: true }
-    }
+    const unsafe = scanVariants(text).some(variant => hasUnsafeStyleContext(variant) || hasUnsafeTag(variant) || hasUnsafeShapeBlock(variant))
+    if (unsafe) return { ok: false, error: BLOCKED_DIAGRAM_MESSAGE, blocked: true }
     return { ok: true, text }
 }

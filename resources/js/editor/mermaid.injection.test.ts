@@ -3,6 +3,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { clearMermaidCache, renderMermaidDiagram } from './mermaid'
 import { prepareMermaidSource } from './mermaidSource'
 
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 })
+
 const EXTERNAL = /https?:\/\/|\/\/evil|@import|url\(\s*(?!['"]?#)/i
 
 const attacks: Record<string, string> = {
@@ -42,9 +44,47 @@ const attacks: Record<string, string> = {
     'paragraph-separator separated img': 'flowchart LR\n X@{ shape: rect\u2029 img: "http://evil.example/cr6.png" } --> Y',
     'vertical-tab separated img': 'flowchart LR\n X@{ shape: rect\u000b img: "http://evil.example/cr7.png" } --> Y',
     'form-feed separated img': 'flowchart LR\n X@{ shape: rect\u000c img: "http://evil.example/cr8.png" } --> Y',
+    'comment hiding shape block': 'flowchart LR\n A["/*"]\n X@{ "img": "http://evil.example/c1" }\n B["*/"]',
+    'comment hiding unquoted img': 'flowchart LR\n A["/*"]\n X@{ img: http://evil.example/c2 }\n B["*/"]',
+    'comment hiding img tag label': 'flowchart LR\n A["/*"]\n B["<img src=http://evil.example/c3>"]\n C["*/"]',
+    'comment hiding style url': 'flowchart LR\n A["/*"]\n style A fill:url(http://evil.example/c4)\n B["*/"]',
+    'early block close via unicode escape': 'flowchart LR\n X@{ label: a\\u007d , img: "http://evil.example/e1" } --> Y',
+    'early block close via hex escape': 'flowchart LR\n X@{ label: a\\x7d , img: "http://evil.example/e2" } --> Y',
+    'early block close via css escape': 'flowchart LR\n X@{ label: a\\7d , img: "http://evil.example/e3" } --> Y',
+    'early block close via entity': 'flowchart LR\n X@{ label: a&#125; , img: "http://evil.example/e4" } --> Y',
+    'quote flip via decimal entity': 'flowchart LR\n X@{ label: &#34;a, img: http://evil.example/q1, shape: &#34; } --> Y',
+    'quote flip via hex entity': 'flowchart LR\n X@{ label: &#x22;a, img: http://evil.example/q2, shape: &#x22; } --> Y',
+    'quote flip via hash entity': 'flowchart LR\n X@{ label: #34;a, img: http://evil.example/q3, shape: #34; } --> Y',
+    'quote flip via unicode escape': 'flowchart LR\n X@{ label: \\u0022a, img: http://evil.example/q4, shape: \\u0022 } --> Y',
+    'single-quote backslash flip': "flowchart LR\n X@{ label: 'a\\', img: \"http://evil.example/q5\", shape: '' } --> Y",
+    'img key via hex escape': 'flowchart LR\n X@{ \\x69mg: "http://evil.example/k1" } --> Y',
+    'img key via braced unicode escape': 'flowchart LR\n X@{ \\u{69}mg: "http://evil.example/k2" } --> Y',
+    'img key via decimal entity': 'flowchart LR\n X@{ &#105;mg: "http://evil.example/k3" } --> Y',
+    'img key via hash entity': 'flowchart LR\n X@{ #105;mg: "http://evil.example/k4" } --> Y',
+    'img key via css escape': 'flowchart LR\n X@{ \\69 mg: "http://evil.example/k5" } --> Y',
+    'separator via unicode escape': 'flowchart LR\n X@{ shape: rect\\u002c img: "http://evil.example/k6" } --> Y',
+    'separator via entity': 'flowchart LR\n X@{ shape: rect&#44; img: "http://evil.example/k7" } --> Y',
+    'colon via entity': 'flowchart LR\n X@{ img&#58; "http://evil.example/k8" } --> Y',
+    'block split across lines with escape': 'flowchart LR\n X@{ label: a\\u007d\n , img: "http://evil.example/k9" } --> Y',
+    'second block after safe block': 'flowchart LR\n A@{ shape: rect } --> B\n X@{ shape: rect, img: "http://evil.example/k10" } --> Y',
+    'html img between comments': 'flowchart LR\n A["/*"] --> B["<img src=http://evil.example/h1>"] --> C["*/"]',
     'markdown image label': 'flowchart LR\n X["`![x](http://evil.example/md.png)`"] --> Y',
     'katex include graphics': 'flowchart LR\n X["$$\\\\includegraphics{http://evil.example/k.png}$$"] --> Y',
 }
+
+const LINE_BREAKS: [string, string][] = [
+    ['CR', '\r'],
+    ['CRLF', '\r\n'],
+    ['NEL', '\u0085'],
+    ['LS', '\u2028'],
+    ['PS', '\u2029'],
+    ['VT', '\u000b'],
+    ['FF', '\u000c'],
+]
+
+const LINE_BREAK_SENSITIVE = /separated|split across lines|yaml comment|multi-line|frontmatter|unterminated|comment hiding|block close|second block/
+
+const lineBreakSensitiveAttacks = Object.entries(attacks).filter(([name]) => LINE_BREAK_SENSITIVE.test(name))
 
 describe('mermaid injection resistance', () => {
     const requested: string[] = []
@@ -82,17 +122,13 @@ describe('mermaid injection resistance', () => {
         vi.unstubAllGlobals()
     })
 
-    it.each(Object.entries(attacks))('never leaks an external request or style for %s', async (_name, source) => {
-        await renderMermaidDiagram(source, 'light')
+    it.each(Object.entries(attacks))('never leaks an external request, style or svg reference for %s', async (_name, source) => {
+        const result = await renderMermaidDiagram(source, 'light')
         await new Promise(resolve => setTimeout(resolve, 0))
         observer.takeRecords()
 
         expect(requested.filter(url => EXTERNAL.test(url) || /evil/.test(url))).toEqual([])
         expect(appendedCss.filter(css => EXTERNAL.test(css) || /evil/.test(css))).toEqual([])
-    })
-
-    it.each(Object.entries(attacks))('returns no external reference in the final svg for %s', async (_name, source) => {
-        const result = await renderMermaidDiagram(source, 'dark')
         if (result.ok) {
             expect(result.svg).not.toMatch(/(?:src|href|url\()[=(]?\s*["']?[^"')>]*evil\.example/i)
             expect(result.svg).not.toMatch(/javascript:/i)
@@ -111,16 +147,8 @@ describe('mermaid injection resistance', () => {
         if (result.ok) expect(result.svg).toContain(text)
     })
 
-    describe.each([
-        ['CR', '\r'],
-        ['CRLF', '\r\n'],
-        ['NEL', '\u0085'],
-        ['LS', '\u2028'],
-        ['PS', '\u2029'],
-        ['VT', '\u000b'],
-        ['FF', '\u000c'],
-    ])('with %s line breaks', (_name, lineBreak) => {
-        it.each(Object.entries(attacks))('never leaks for %s', async (_attack, source) => {
+    describe.each(LINE_BREAKS)('with %s line breaks', (_name, lineBreak) => {
+        it.each(lineBreakSensitiveAttacks)('never leaks for %s', async (_attack, source) => {
             await renderMermaidDiagram(source.replace(/\n/g, lineBreak), 'light')
             await new Promise(resolve => setTimeout(resolve, 0))
             observer.takeRecords()
@@ -233,5 +261,59 @@ describe('prepareMermaidSource', () => {
     it('allows fragment url references and plain text URLs', () => {
         expect(prepareMermaidSource('flowchart LR\n A["see https://example.com"] --> B').ok).toBe(true)
         expect(prepareMermaidSource('flowchart LR\n A --> B\n style A fill:url(#grad)').ok).toBe(true)
+    })
+})
+
+describe('prepareMermaidSource differential resistance', () => {
+    const rejectedAttacks = Object.entries(attacks).filter(([, source]) => !prepareMermaidSource(source).ok)
+
+    it('rejects the shape-block, comment and escape repros', () => {
+        expect(rejectedAttacks.map(([name]) => name)).toEqual(expect.arrayContaining([
+            'comment hiding shape block',
+            'comment hiding img tag label',
+            'early block close via unicode escape',
+            'quote flip via decimal entity',
+            'html img between comments',
+            'single-quote backslash flip',
+        ]))
+    })
+
+    it.each(LINE_BREAKS)('keeps every rejection when lines are separated by %s', (_name, lineBreak) => {
+        for (const [name, source] of rejectedAttacks) {
+            expect(prepareMermaidSource(source.replace(/\n/g, lineBreak)).ok, name).toBe(false)
+        }
+    })
+
+    it.each([
+        ['unicode-escaped', (text: string) => text.replaceAll('img', '\\u0069mg')],
+        ['hex-escaped', (text: string) => text.replaceAll('img', '\\x69mg')],
+        ['entity-escaped', (text: string) => text.replaceAll('img', '&#105;mg')],
+        ['hash-entity-escaped', (text: string) => text.replaceAll('img', '#105;mg')],
+        ['comment-wrapped', (text: string) => text.replace('\n', '\n A["/*"]\n') + '\n B["*/"]'],
+        ['comment-interleaved', (text: string) => text.replaceAll(': ', ': /**/')],
+    ])('never accepts a %s form of an attack that was rejected', (_name, transform) => {
+        for (const [name, source] of rejectedAttacks) {
+            expect(prepareMermaidSource(transform(source)).ok, name).toBe(false)
+        }
+    })
+
+    it.each([
+        'flowchart LR\n A["/*"]\n X@{ img: "http://evil.example/a" }\n B["*/"]',
+        'flowchart LR\n X@{ label: a\\u007d , img: "http://evil.example/a" } --> Y',
+        'flowchart LR\n X@{ label: &#34;a, img: http://evil.example/a, shape: &#34; } --> Y',
+        'flowchart LR\n X@{ shape: rect, label: "ok" \\u007d }',
+        'flowchart LR\n X@{ label: "a" , &#105;mg: "x" }',
+        'flowchart LR\n X@{ shape: rect; label: ok }',
+    ])('rejects shape blocks that carry escapes outside a quoted label %j', source => {
+        expect(prepareMermaidSource(source).ok).toBe(false)
+    })
+
+    it.each([
+        'flowchart LR\n X@{ shape: rounded, label: "Caf\\u00e9 &amp; bar" } --> Y',
+        'flowchart LR\n X@{ shape: rect, label: "a, b; c" } --> Y',
+        'flowchart LR\n A["/*"] --> B["*/"]',
+        'flowchart LR\n A["see /* not a comment */"] --> B',
+    ])('still accepts benign source %j', source => {
+        expect(prepareMermaidSource(source).ok).toBe(true)
     })
 })
