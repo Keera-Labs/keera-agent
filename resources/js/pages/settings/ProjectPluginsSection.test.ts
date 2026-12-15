@@ -165,4 +165,62 @@ describe('ProjectPluginsSection', () => {
         )
         expect(formStore.dirty).toBe(false)
     })
+
+    it('resets drafts and loads the target project config when switching projects', async () => {
+        const projectB = {
+            ...project,
+            id: 8,
+            name: 'beta-api',
+            slug: 'beta-api',
+            path: '~/code/beta-api',
+        }
+
+        httpGetMock.mockImplementation((url: string) => {
+            if (url === '/api/projects/7/plugins') {
+                return Promise.resolve({ data: [jiraPlugin({ config: {} })] })
+            }
+            if (url === '/api/projects/8/plugins') {
+                return Promise.resolve({
+                    data: [jiraPlugin({ config: { project_key: 'SAL', sync_tasks: true } })],
+                })
+            }
+            return Promise.resolve({ data: [] })
+        })
+
+        const { wrapper, formStore } = mountSection()
+        await flushPromises()
+
+        expect(
+            (wrapper.get('[data-testid="plugin-config-input-jira-project_key"]').element as HTMLInputElement)
+                .value,
+        ).toBe('')
+        expect(formStore.dirty).toBe(false)
+
+        await wrapper.setProps({ project: projectB })
+        await flushPromises()
+
+        expect(formStore.dirty).toBe(false)
+        expect(
+            (wrapper.get('[data-testid="plugin-config-input-jira-project_key"]').element as HTMLInputElement)
+                .value,
+        ).toBe('SAL')
+        expect(
+            wrapper.get('[data-testid="plugin-config-switch-jira-sync_tasks"]').attributes('aria-checked'),
+        ).toBe('true')
+
+        await wrapper.get('[data-testid="plugin-config-input-jira-project_key"]').setValue('UNSAVED')
+        expect(formStore.dirty).toBe(true)
+
+        await wrapper.setProps({ project })
+        await flushPromises()
+
+        expect(formStore.dirty).toBe(false)
+        expect(
+            (wrapper.get('[data-testid="plugin-config-input-jira-project_key"]').element as HTMLInputElement)
+                .value,
+        ).toBe('')
+        expect(
+            wrapper.get('[data-testid="plugin-config-switch-jira-sync_tasks"]').attributes('aria-checked'),
+        ).toBe('false')
+    })
 })

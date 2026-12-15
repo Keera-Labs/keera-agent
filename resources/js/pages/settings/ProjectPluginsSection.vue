@@ -58,6 +58,16 @@ function isPluginConfigDirty(plugin: ProjectPluginItem): boolean {
 const isDirty = computed(() => plugins.value.some(plugin => isPluginConfigDirty(plugin)))
 
 watch(
+    () => props.project?.id,
+    () => {
+        drafts.value = {}
+        error.value = ''
+        saveState.value = 'idle'
+        syncDraftsFromServer()
+    },
+)
+
+watch(
     plugins,
     () => {
         if (!isDirty.value) {

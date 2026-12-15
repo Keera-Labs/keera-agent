@@ -12,7 +12,3 @@ class PluginValidationError(PluginError):
 
 class PluginConflictError(PluginError):
     pass
-
-
-class PluginHookError(PluginError):
-    pass

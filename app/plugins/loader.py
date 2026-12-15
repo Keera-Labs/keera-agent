@@ -13,21 +13,23 @@ logger = logging.getLogger("keera.plugins")
 
 SLUG_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 
+_RAW_FORBIDDEN_PLUGIN_ROOTS = (
+    Path("/"),
+    Path("/etc"),
+    Path("/usr"),
+    Path("/bin"),
+    Path("/sbin"),
+    Path("/System"),
+    Path("/Library"),
+    Path("/proc"),
+    Path("/sys"),
+    Path("/dev"),
+    Path("/boot"),
+    Path("/root"),
+)
+
 FORBIDDEN_PLUGIN_ROOTS = frozenset(
-    {
-        Path("/"),
-        Path("/etc"),
-        Path("/usr"),
-        Path("/bin"),
-        Path("/sbin"),
-        Path("/System"),
-        Path("/Library"),
-        Path("/proc"),
-        Path("/sys"),
-        Path("/dev"),
-        Path("/boot"),
-        Path("/root"),
-    }
+    {root for raw in _RAW_FORBIDDEN_PLUGIN_ROOTS for root in (raw, raw.resolve())}
 )
 
 
@@ -88,7 +90,13 @@ def load_custom_plugin(raw_path: str) -> Plugin:
     if plugin_cls is None:
         raise PluginValidationError("No Plugin subclass found in provider.py.")
 
-    plugin = plugin_cls()
+    try:
+        plugin = plugin_cls()
+    except Exception as exc:
+        logger.exception(
+            "Failed to instantiate custom plugin '%s' at '%s'", plugin_cls.__name__, resolved
+        )
+        raise PluginValidationError("Failed to instantiate plugin class.") from exc
     if not plugin.slug or not SLUG_PATTERN.match(plugin.slug):
         raise PluginValidationError(
             "Plugin slug must start with a lowercase letter or digit and contain only lowercase letters, digits, '-' or '_'."
@@ -181,6 +189,24 @@ async def sync_active(registry: PluginRegistry) -> None:
         except PluginValidationError:
             logger.warning("Skipping custom plugin '%s' at invalid path '%s'", slug, row.path)
             continue
+        if plugin.slug != slug:
+            logger.warning(
+                "Skipping custom plugin '%s' at '%s': slug mismatch '%s'",
+                slug,
+                row.path,
+                plugin.slug,
+            )
+            continue
+        if registry.get(plugin.slug) is not None:
+            logger.warning(
+                "Skipping custom plugin '%s' at '%s': slug already registered",
+                slug,
+                row.path,
+            )
+            continue
         registry.register(plugin)
         if row.active:
-            registry.activate(plugin.slug)
+            try:
+                registry.activate(plugin.slug)
+            except Exception:
+                logger.exception("Failed to activate custom plugin '%s' at boot", plugin.slug)

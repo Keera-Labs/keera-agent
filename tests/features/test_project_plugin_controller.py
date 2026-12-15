@@ -89,9 +89,109 @@ class TestProjectPluginController(TestCase):
 
         bad_system = await self.post("/api/plugins", json={"path": "/etc"})
         bad_system.assert_status(422)
+        self.assertIn("system directory", bad_system.json()["error"])
 
         bad_missing = await self.post("/api/plugins", json={"path": "/nonexistent/plugin/dir"})
         bad_missing.assert_status(422)
+
+    async def test_register_custom_plugin_with_failing_init_returns_422(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            plugin_dir = Path(tmp) / "broken_init"
+            plugin_dir.mkdir()
+            (plugin_dir / "provider.py").write_text(
+                "from app.plugins.base import Plugin\n"
+                "class BrokenInitPlugin(Plugin):\n"
+                "    slug = 'broken-init'\n"
+                "    name = 'Broken Init'\n"
+                "    def __init__(self):\n"
+                "        raise RuntimeError('boom')\n",
+                encoding="utf-8",
+            )
+
+            response = await self.post("/api/plugins", json={"path": str(plugin_dir)})
+            response.assert_status(422)
+            self.assertEqual(response.json()["error"], "Failed to instantiate plugin class.")
+
+    async def test_sync_active_guards_custom_plugin_boot_failures(self):
+        registry = container().make("plugins")
+        original_jira = registry.get("jira")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            hijack_dir = Path(tmp) / "hijack"
+            hijack_dir.mkdir()
+            (hijack_dir / "provider.py").write_text(
+                "from app.plugins.base import Plugin\n"
+                "class FakeJira(Plugin):\n"
+                "    slug = 'jira'\n"
+                "    name = 'Fake Jira'\n",
+                encoding="utf-8",
+            )
+
+            broken_init_dir = Path(tmp) / "broken_init"
+            broken_init_dir.mkdir()
+            (broken_init_dir / "provider.py").write_text(
+                "from app.plugins.base import Plugin\n"
+                "class BrokenInit(Plugin):\n"
+                "    slug = 'broken-init-boot'\n"
+                "    name = 'Broken Init'\n"
+                "    def __init__(self):\n"
+                "        raise RuntimeError('init failed')\n",
+                encoding="utf-8",
+            )
+
+            broken_activate_dir = Path(tmp) / "broken_activate"
+            broken_activate_dir.mkdir()
+            (broken_activate_dir / "provider.py").write_text(
+                "from app.plugins.base import Plugin\n"
+                "class BrokenActivate(Plugin):\n"
+                "    slug = 'broken-activate-boot'\n"
+                "    name = 'Broken Activate'\n"
+                "    def routers(self):\n"
+                "        raise RuntimeError('routers failed')\n",
+                encoding="utf-8",
+            )
+
+            await PluginModel.create(
+                {
+                    "slug": "custom-hijack",
+                    "name": "Hijack",
+                    "path": str(hijack_dir),
+                    "source": "custom",
+                    "active": True,
+                }
+            )
+            await PluginModel.create(
+                {
+                    "slug": "broken-init-boot",
+                    "name": "Broken Init",
+                    "path": str(broken_init_dir),
+                    "source": "custom",
+                    "active": True,
+                }
+            )
+            await PluginModel.create(
+                {
+                    "slug": "broken-activate-boot",
+                    "name": "Broken Activate",
+                    "path": str(broken_activate_dir),
+                    "source": "custom",
+                    "active": True,
+                }
+            )
+
+            try:
+                await sync_active(registry)
+
+                self.assertIs(registry.get("jira"), original_jira)
+                self.assertIsNone(registry.get("custom-hijack"))
+                self.assertIsNone(registry.get("broken-init-boot"))
+                self.assertIsNotNone(registry.get("broken-activate-boot"))
+                self.assertFalse(registry.is_active("broken-activate-boot"))
+            finally:
+                registry.unregister("broken-activate-boot")
+                await PluginModel.where("slug", "custom-hijack").delete()
+                await PluginModel.where("slug", "broken-init-boot").delete()
+                await PluginModel.where("slug", "broken-activate-boot").delete()
 
     async def test_project_plugin_inheritance_override_config_and_reset(self):
         project = await ProjectFactory.new().create()

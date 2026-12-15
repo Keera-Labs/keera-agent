@@ -4,9 +4,10 @@ import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 import { SETTINGS_SUMMARY_QUERY_KEY } from '@/queries/settingsSummaryQuery'
 
 export const GLOBAL_PLUGINS_QUERY_KEY = ['plugins'] as const
+export const PROJECT_PLUGINS_QUERY_KEY = ['project-plugins'] as const
 
 export function projectPluginsQueryKey(projectId: number) {
-    return ['projects', projectId, 'plugins'] as const
+    return [...PROJECT_PLUGINS_QUERY_KEY, projectId] as const
 }
 
 export interface PluginConfigField {
@@ -101,6 +102,7 @@ export function useGlobalPlugins() {
 
     function invalidateAll() {
         queryCache.invalidateQueries({ key: GLOBAL_PLUGINS_QUERY_KEY })
+        queryCache.invalidateQueries({ key: PROJECT_PLUGINS_QUERY_KEY })
         queryCache.invalidateQueries({ key: SETTINGS_SUMMARY_QUERY_KEY })
     }
 
@@ -179,7 +181,7 @@ export function useProjectPlugins(projectId: MaybeRefOrGetter<number | null>) {
     const enabled = () => toValue(projectId) !== null
     const key = () => {
         const id = toValue(projectId)
-        return id === null ? (['projects', 'none', 'plugins'] as const) : projectPluginsQueryKey(id)
+        return id === null ? ([...PROJECT_PLUGINS_QUERY_KEY, 'none'] as const) : projectPluginsQueryKey(id)
     }
 
     const query = useQuery({

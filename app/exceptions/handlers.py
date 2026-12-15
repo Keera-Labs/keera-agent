@@ -5,7 +5,6 @@ from fastapi_startkit.masoniteorm.exceptions import ModelNotFoundException
 from app.domain.agents.exceptions import EngineeringManagerValidationError
 from app.domain.plugins.exceptions import (
     PluginConflictError,
-    PluginHookError,
     PluginNotFoundError,
     PluginValidationError,
 )
@@ -55,10 +54,6 @@ async def plugin_conflict_handler(request: Request, exc: PluginConflictError) ->
     return JSONResponse({"error": str(exc)}, status_code=409)
 
 
-async def plugin_hook_handler(request: Request, exc: PluginHookError) -> JSONResponse:
-    return JSONResponse({"error": str(exc)}, status_code=500)
-
-
 def register_exception_handlers(app) -> None:
     app.add_exception_handler(ModelNotFoundException, model_not_found_handler)
     app.add_exception_handler(AgentQuestionConflictError, agent_question_conflict_handler)
@@ -71,4 +66,3 @@ def register_exception_handlers(app) -> None:
     app.add_exception_handler(PluginNotFoundError, plugin_not_found_handler)
     app.add_exception_handler(PluginValidationError, plugin_validation_handler)
     app.add_exception_handler(PluginConflictError, plugin_conflict_handler)
-    app.add_exception_handler(PluginHookError, plugin_hook_handler)
