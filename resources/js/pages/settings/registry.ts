@@ -3,6 +3,7 @@ import LegacyAgentsSection from './LegacyAgentsSection.vue'
 import LegacyEditorSection from './LegacyEditorSection.vue'
 import PluginsTab from './PluginsTab.vue'
 import ProjectCommandsSection from './ProjectCommandsSection.vue'
+import ProjectPluginsSection from './ProjectPluginsSection.vue'
 import ProvidersTab from './ProvidersTab.vue'
 import SettingsPlaceholder from './SettingsPlaceholder.vue'
 
@@ -176,9 +177,7 @@ export const PROJECT_SETTINGS_GROUPS: SettingsNavGroup[] = [
                 group: 'project',
                 scope: 'project',
                 iconPath: SECTION_ICONS.plugins,
-                component: SettingsPlaceholder,
-                placeholder: true,
-                description: 'Per-project plugin overrides will appear here.',
+                component: ProjectPluginsSection,
                 summaryKey: 'plugins',
             },
         ],

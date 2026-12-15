@@ -176,6 +176,7 @@ router.patch("/api/settings/remote-control", remote_control_setting_controller.u
 
 # Plugin system — list discovered plugins and toggle activation (before wildcard)
 router.get("/api/plugins", plugin_controller.index)
+router.post("/api/plugins", plugin_controller.store)
 router.post("/api/plugins/{slug}/activate", plugin_controller.activate)
 router.post("/api/plugins/{slug}/deactivate", plugin_controller.deactivate)
 router.post("/api/plugins/{slug}/uninstall", plugin_controller.uninstall)

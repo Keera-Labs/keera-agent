@@ -1,12 +1,6 @@
-"""In-memory registry of discovered plugins and their live active state.
-
-The registry is the single source of truth the running app consults: the MCP
-server reads :meth:`active_tool_classes` on every ``tools/list`` call, and
-:meth:`activate` / :meth:`deactivate` mount and unmount plugin routers on the
-live FastAPI app so toggling a plugin takes effect without a restart.
-"""
-
 from typing import TYPE_CHECKING, Optional
+
+from app.domain.plugins.services.plugin_resolution import effective_enabled
 
 if TYPE_CHECKING:
     from fastapi import FastAPI
@@ -20,15 +14,17 @@ class PluginRegistry:
         self._plugins: dict[str, "Plugin"] = {}
         self._active: set[str] = set()
         self._fastapi: Optional["FastAPI"] = None
-        # slug -> the route objects mounting produced, so we can unmount them.
         self._routes: dict[str, list] = {}
 
     def bind_app(self, fastapi: "FastAPI") -> None:
         self._fastapi = fastapi
 
-    # ── discovery ──────────────────────────────────────────────────────────
     def register(self, plugin: "Plugin") -> None:
         self._plugins[plugin.slug] = plugin
+
+    def unregister(self, slug: str) -> None:
+        self.deactivate(slug)
+        self._plugins.pop(slug, None)
 
     def all(self) -> "list[Plugin]":
         return list(self._plugins.values())
@@ -39,9 +35,6 @@ class PluginRegistry:
     def is_active(self, slug: str) -> bool:
         return slug in self._active
 
-    # ── activation ─────────────────────────────────────────────────────────
-    # activate/deactivate mutate fastapi.router.routes in place at runtime.
-    # This is safe for a single-user desktop app but is not concurrency-guarded.
     def activate(self, slug: str) -> None:
         plugin = self._plugins.get(slug)
         if plugin is None or slug in self._active:
@@ -52,8 +45,6 @@ class PluginRegistry:
             for router in plugin.routers():
                 self._fastapi.include_router(router)
             added = [r for r in routes if id(r) not in before]
-            # Move the new routes to the front so they resolve ahead of the
-            # SPA/static catch-all mount that would otherwise swallow them.
             for route in added:
                 routes.remove(route)
             for route in reversed(added):
@@ -74,10 +65,15 @@ class PluginRegistry:
             self._fastapi.openapi_schema = None
         self._active.discard(slug)
 
-    # ── MCP ────────────────────────────────────────────────────────────────
     def active_tool_classes(self) -> "list[type[Tool]]":
+        return self.active_tool_classes_for_overrides(None)
+
+    def active_tool_classes_for_overrides(
+        self, overrides: dict[str, bool] | None
+    ) -> "list[type[Tool]]":
         tools: list = []
         for slug, plugin in self._plugins.items():
-            if slug in self._active:
+            project_override = overrides.get(slug) if overrides is not None else None
+            if effective_enabled(slug in self._active, project_override):
                 tools.extend(plugin.tools())
         return tools

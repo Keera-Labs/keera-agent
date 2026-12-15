@@ -1,5 +1,6 @@
 import json
 
+from app.domain.plugins.repositories.project_plugin_repository import ProjectPluginRepository
 from app.models.AgentTemplate import AgentTemplate
 from app.models.Project import Project
 
@@ -33,6 +34,7 @@ class SettingsSummaryRepository:
     async def project_override_counts(self) -> list[dict]:
         projects = await Project.order_by("id", "asc").get()
         templates = await AgentTemplate.where_not_null("project_id").get()
+        plugin_counts = await ProjectPluginRepository().override_counts_by_project()
 
         template_counts: dict[int, int] = {}
         for template in templates:
@@ -45,10 +47,11 @@ class SettingsSummaryRepository:
         for project in projects:
             general_count = _general_override_count(project)
             agents_count = template_counts.get(int(project.id), 0)
+            plugins_count = plugin_counts.get(int(project.id), 0)
             sections = {
                 "general": general_count,
                 "commands": 0,
-                "plugins": 0,
+                "plugins": plugins_count,
                 "agents": agents_count,
                 "mcp": 0,
                 "workflow": 0,
