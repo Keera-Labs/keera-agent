@@ -32,6 +32,9 @@ from app.application.api.settings.controllers import (
 from app.application.api.settings.controllers import (
     summary_controller as settings_summary_controller,
 )
+from app.application.api.settings.controllers import (
+    terminal_controller as settings_terminal_controller,
+)
 from app.application.api.tasks.controllers import task_controller
 from app.application.api.workflows.controllers import (
     project_workflow_controller,
@@ -59,6 +62,8 @@ router.get("/api/settings/export", settings_export_controller.show)
 router.post("/api/settings/import", settings_import_controller.store)
 router.post("/api/settings/reset", settings_reset_controller.store)
 router.post("/api/settings/open-directory", settings_open_directory_controller.store)
+router.get("/api/settings/terminal", settings_terminal_controller.show)
+router.patch("/api/settings/terminal", settings_terminal_controller.update)
 
 router.get("/api/mcp-servers", mcp_server_controller.index)
 router.post("/api/mcp-servers", mcp_server_controller.store)

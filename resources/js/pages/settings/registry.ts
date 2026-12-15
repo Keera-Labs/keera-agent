@@ -10,6 +10,7 @@ import ProjectGeneralSection from './ProjectGeneralSection.vue'
 import ProjectMcpServersSection from './ProjectMcpServersSection.vue'
 import ProjectWorkflowSection from './ProjectWorkflowSection.vue'
 import SettingsPlaceholder from './SettingsPlaceholder.vue'
+import TerminalSection from './TerminalSection.vue'
 import WorkflowsSection from './WorkflowsSection.vue'
 
 export type SettingsScope = 'global' | 'project'
@@ -117,9 +118,7 @@ export const GLOBAL_SETTINGS_GROUPS: SettingsNavGroup[] = [
                 group: 'app',
                 scope: 'global',
                 iconPath: SECTION_ICONS.terminal,
-                component: SettingsPlaceholder,
-                placeholder: true,
-                description: 'Terminal shell and profile preferences will appear here.',
+                component: TerminalSection,
             },
             {
                 id: 'plugins',
