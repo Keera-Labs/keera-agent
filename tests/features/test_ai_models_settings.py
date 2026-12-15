@@ -1,10 +1,14 @@
 import os
+import subprocess
+import sys
 import tempfile
+from pathlib import Path
 from unittest import mock
 
 from fastapi_startkit.masoniteorm.testing import DatabaseTransaction
 
 from app.actions.agent_create_action import AgentCreateAction
+from app.actions.agent_delete_action import AgentDeleteAction
 from app.controllers.global_settings_controller import write_global_setting
 from app.models.GlobalSettings import GlobalSettings
 from app.requests.agent_requests import AgentStoreRequest
@@ -12,6 +16,8 @@ from app.services.claude_config_dir import (
     CODEX_HOME_ENV,
     CONFIG_DIR_ENV,
     GEMINI_CLI_HOME_ENV,
+    cleanup_per_agent_claude_config_dir,
+    ensure_per_agent_claude_config_dir,
     provider_config_env,
 )
 from databases.factories.agent_factory import AgentFactory
@@ -185,18 +191,117 @@ class TestAiModelsSpawnBehavior(TestCase, DatabaseTransaction):
         first = await AgentFactory.new().create(project_id=self.project.id, provider="claude")
         second = await AgentFactory.new().create(project_id=self.project.id, provider="claude")
 
-        first_env = await provider_config_env(first, self.project)
-        second_env = await provider_config_env(second, self.project)
+        with (
+            tempfile.TemporaryDirectory() as storage_dir,
+            mock.patch(
+                "app.services.claude_config_dir.PER_AGENT_CLAUDE_STORAGE_DIR",
+                Path(storage_dir),
+            ),
+        ):
+            first_env = await provider_config_env(first, self.project)
+            second_env = await provider_config_env(second, self.project)
 
-        self.assertIn(CONFIG_DIR_ENV, first_env)
-        self.assertIn(CONFIG_DIR_ENV, second_env)
-        self.assertNotEqual(first_env[CONFIG_DIR_ENV], second_env[CONFIG_DIR_ENV])
-        self.assertTrue(os.path.isdir(first_env[CONFIG_DIR_ENV]))
-        self.assertTrue(os.path.isdir(second_env[CONFIG_DIR_ENV]))
+            self.assertIn(CONFIG_DIR_ENV, first_env)
+            self.assertIn(CONFIG_DIR_ENV, second_env)
+            self.assertNotEqual(first_env[CONFIG_DIR_ENV], second_env[CONFIG_DIR_ENV])
+            self.assertTrue(os.path.isdir(first_env[CONFIG_DIR_ENV]))
+            self.assertTrue(os.path.isdir(second_env[CONFIG_DIR_ENV]))
+            self.assertEqual(Path(first_env[CONFIG_DIR_ENV]).parent, Path(storage_dir))
+            self.assertEqual(Path(second_env[CONFIG_DIR_ENV]).parent, Path(storage_dir))
+
+    async def test_cleanup_per_agent_claude_config_dir_preserves_symlink_targets(self):
+        with (
+            tempfile.TemporaryDirectory() as base_dir,
+            tempfile.TemporaryDirectory() as storage_dir,
+        ):
+            base = Path(base_dir)
+            settings_file = base / "settings.json"
+            settings_file.write_text('{"ok": true}')
+            skills_dir = base / "skills"
+            skills_dir.mkdir()
+            skill_file = skills_dir / "example.md"
+            skill_file.write_text("skill content")
+
+            agent_dir = Path(
+                ensure_per_agent_claude_config_dir(
+                    42, base_dir=str(base), storage=Path(storage_dir)
+                )
+            )
+            self.assertTrue(agent_dir.is_dir())
+            self.assertTrue((agent_dir / "settings.json").is_symlink())
+            self.assertTrue((agent_dir / "skills").is_symlink())
+
+            self.assertTrue(cleanup_per_agent_claude_config_dir(42, storage=Path(storage_dir)))
+            self.assertFalse(agent_dir.exists())
+            self.assertFalse(cleanup_per_agent_claude_config_dir(42, storage=Path(storage_dir)))
+            self.assertEqual(settings_file.read_text(), '{"ok": true}')
+            self.assertEqual(skill_file.read_text(), "skill content")
+
+    async def test_agent_delete_action_cleans_up_per_agent_claude_config_dir(self):
+        agent = await AgentFactory.new().create(project_id=self.project.id, provider="claude")
+
+        with (
+            tempfile.TemporaryDirectory() as base_dir,
+            tempfile.TemporaryDirectory() as storage_dir,
+            mock.patch(
+                "app.services.claude_config_dir.PER_AGENT_CLAUDE_STORAGE_DIR",
+                Path(storage_dir),
+            ),
+        ):
+            base = Path(base_dir)
+            settings_file = base / "settings.json"
+            settings_file.write_text('{"keep": true}')
+            agent_dir = Path(ensure_per_agent_claude_config_dir(agent.id, base_dir=str(base)))
+            self.assertTrue(agent_dir.is_dir())
+
+            await AgentDeleteAction(agent, "done").execute()
+
+            self.assertFalse(agent_dir.exists())
+            self.assertEqual(settings_file.read_text(), '{"keep": true}')
+
+    async def test_provider_config_env_explicit_none_skips_agent_config_dir(self):
+        claude = await AgentFactory.new().create(project_id=self.project.id, provider="claude")
+
+        with mock.patch(
+            "app.services.claude_config_dir.agent_config_dir", new=mock.AsyncMock()
+        ) as mocked_dir:
+            result = await provider_config_env(claude, self.project, resolved_claude_dir=None)
+
+        self.assertEqual(result, {})
+        mocked_dir.assert_not_awaited()
 
 
 class TestSettingsOpenDirectoryController(TestCase):
-    async def test_opens_existing_directory(self):
+    async def asyncTearDown(self):
+        await GlobalSettings.where_in("key", ["provider_config_dirs"]).delete()
+        await super().asyncTearDown()
+
+    async def test_opens_configured_provider_directory(self):
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            mock.patch(
+                "app.application.api.settings.controllers.open_directory_controller.subprocess.Popen"
+            ) as popen,
+        ):
+            await write_global_setting("provider_config_dirs", {"claude": directory})
+            response = await self.client.post(
+                "/api/settings/open-directory", json={"path": directory}
+            )
+
+        resolved = str(Path(directory).resolve())
+        expected_cmd = (
+            ["open", "--", resolved] if sys.platform == "darwin" else ["xdg-open", resolved]
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["data"]["opened"], resolved)
+        popen.assert_called_once_with(
+            expected_cmd,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+
+    async def test_rejects_unlisted_directory(self):
         with (
             tempfile.TemporaryDirectory() as directory,
             mock.patch(
@@ -207,14 +312,58 @@ class TestSettingsOpenDirectoryController(TestCase):
                 "/api/settings/open-directory", json={"path": directory}
             )
 
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()["data"]["opened"], directory)
-        popen.assert_called_once()
+        self.assertEqual(response.status_code, 403)
+        self.assertIn("error", response.json())
+        popen.assert_not_called()
 
-    async def test_rejects_missing_directory(self):
-        response = await self.client.post(
-            "/api/settings/open-directory", json={"path": "/nonexistent-keera-path-9999"}
-        )
+    async def test_rejects_app_bundle_even_when_configured(self):
+        with (
+            tempfile.TemporaryDirectory() as parent,
+            mock.patch(
+                "app.application.api.settings.controllers.open_directory_controller.subprocess.Popen"
+            ) as popen,
+        ):
+            bundle = Path(parent) / "Calculator.app"
+            bundle.mkdir()
+            await write_global_setting("provider_config_dirs", {"claude": str(bundle)})
+            response = await self.client.post(
+                "/api/settings/open-directory", json={"path": str(bundle)}
+            )
 
         self.assertEqual(response.status_code, 422)
         self.assertIn("error", response.json())
+        popen.assert_not_called()
+
+    async def test_rejects_symlink_to_app_bundle(self):
+        with (
+            tempfile.TemporaryDirectory() as parent,
+            mock.patch(
+                "app.application.api.settings.controllers.open_directory_controller.subprocess.Popen"
+            ) as popen,
+        ):
+            bundle = Path(parent) / "Calculator.app"
+            bundle.mkdir()
+            link = Path(parent) / "claude-link"
+            link.symlink_to(bundle)
+            await write_global_setting("provider_config_dirs", {"claude": str(link)})
+            response = await self.client.post(
+                "/api/settings/open-directory", json={"path": str(link)}
+            )
+
+        self.assertEqual(response.status_code, 422)
+        self.assertIn("error", response.json())
+        popen.assert_not_called()
+
+    async def test_rejects_missing_configured_directory(self):
+        missing = "/nonexistent-keera-path-9999"
+        await write_global_setting("provider_config_dirs", {"claude": missing})
+        with mock.patch(
+            "app.application.api.settings.controllers.open_directory_controller.subprocess.Popen"
+        ) as popen:
+            response = await self.client.post(
+                "/api/settings/open-directory", json={"path": missing}
+            )
+
+        self.assertEqual(response.status_code, 422)
+        self.assertIn("error", response.json())
+        popen.assert_not_called()

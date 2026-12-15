@@ -1,3 +1,5 @@
+import asyncio
+
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
@@ -31,7 +33,7 @@ __all__ = [
 
 
 async def get_global_settings(request: Request):
-    return JSONResponse(attach_cli_status(await read_global_settings()))
+    return JSONResponse(await asyncio.to_thread(attach_cli_status, await read_global_settings()))
 
 
 async def update_global_settings(body: GlobalSettingsUpdateRequest):
@@ -160,7 +162,7 @@ async def update_global_settings(body: GlobalSettingsUpdateRequest):
     for key, value in pending.items():
         await write_global_setting(key, value)
 
-    return JSONResponse(attach_cli_status(await read_global_settings()))
+    return JSONResponse(await asyncio.to_thread(attach_cli_status, await read_global_settings()))
 
 
 def _validate_provider_enabled(

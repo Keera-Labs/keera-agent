@@ -1,4 +1,5 @@
 import os
+import shutil
 from pathlib import Path
 
 from app.domain.settings.services.global_settings_service import (
@@ -10,6 +11,8 @@ from app.models.Workspace import Workspace
 CONFIG_DIR_ENV = "CLAUDE_CONFIG_DIR"
 CODEX_HOME_ENV = "CODEX_HOME"
 GEMINI_CLI_HOME_ENV = "GEMINI_CLI_HOME"
+PER_AGENT_CLAUDE_STORAGE_DIR = Path(__file__).resolve().parents[2] / "storage" / "claude"
+_UNSET = object()
 
 _CLAUDE_SHARED_ENTRIES = (
     ".credentials.json",
@@ -45,10 +48,14 @@ def _custom_global_config_dir(settings: dict, provider_slug: str) -> str | None:
     return expanded
 
 
+def _per_agent_claude_storage_root(storage: Path | None = None) -> Path:
+    return storage or PER_AGENT_CLAUDE_STORAGE_DIR
+
+
 def ensure_per_agent_claude_config_dir(
     agent_id: int, base_dir: str | None = None, storage: Path | None = None
 ) -> str:
-    root = storage or Path(__file__).resolve().parents[2] / "storage" / "claude"
+    root = _per_agent_claude_storage_root(storage)
     target_dir = root / f"agent-{agent_id}"
     target_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
     source = Path(base_dir or default_config_dir())
@@ -59,6 +66,17 @@ def ensure_per_agent_claude_config_dir(
             if original.exists() and not target.exists() and not target.is_symlink():
                 target.symlink_to(original.resolve(), target_is_directory=original.is_dir())
     return str(target_dir)
+
+
+def cleanup_per_agent_claude_config_dir(agent_id: int, storage: Path | None = None) -> bool:
+    target_dir = _per_agent_claude_storage_root(storage) / f"agent-{agent_id}"
+    if not target_dir.exists() and not target_dir.is_symlink():
+        return False
+    if target_dir.is_symlink():
+        target_dir.unlink()
+        return True
+    shutil.rmtree(target_dir)
+    return True
 
 
 async def project_config_dir(project) -> str | None:
@@ -82,14 +100,14 @@ async def agent_config_dir(agent, project) -> str | None:
 
 
 async def provider_config_env(
-    agent, project, resolved_claude_dir: str | None = None
+    agent, project, resolved_claude_dir: str | None | object = _UNSET
 ) -> dict[str, str]:
     provider = getattr(agent, "provider", None)
     if provider == "claude":
         config_dir = (
-            resolved_claude_dir
-            if resolved_claude_dir is not None
-            else await agent_config_dir(agent, project)
+            await agent_config_dir(agent, project)
+            if resolved_claude_dir is _UNSET
+            else resolved_claude_dir
         )
         return claude_env(config_dir)
     settings = await read_global_settings()

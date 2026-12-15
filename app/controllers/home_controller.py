@@ -1,3 +1,5 @@
+import asyncio
+
 from fastapi import Request
 from fastapi.responses import RedirectResponse
 from fastapi_startkit.inertia.inertia import Inertia
@@ -46,7 +48,7 @@ async def _shared_props(**extra) -> dict:
     ]
 
     return {
-        "global_settings": attach_cli_status(await read_global_settings()),
+        "global_settings": await asyncio.to_thread(attach_cli_status, await read_global_settings()),
         "workspaces": workspaces,
         "projects": projects,
         **extra,
