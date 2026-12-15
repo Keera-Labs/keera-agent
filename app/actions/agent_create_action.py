@@ -21,7 +21,7 @@ class AgentCreateAction:
     @staticmethod
     async def resolve_provider(project_id: int, request: AgentStoreRequest, settings: dict) -> None:
         default_provider = settings["default_provider"]
-        if "provider" not in request.model_fields_set:
+        if "provider" not in request.model_fields_set or request.provider == "auto":
             request.provider = await AgentCreateAction._unspecified_provider(project_id, settings)
         elif (
             settings.get("enforce_default_provider", False) and request.provider != default_provider
@@ -60,6 +60,12 @@ class AgentCreateAction:
 
         req = self.request
         await self.resolve_provider(self.project_id, req, settings)
+        if req.thinking_level is not None:
+            from app.controllers.global_settings_controller import thinking_level_error
+
+            thinking_err = thinking_level_error(req.provider, req.thinking_level)
+            if thinking_err:
+                raise ValueError(thinking_err)
 
         provider_models = settings.get("provider_models", {})
         available_models = provider_models.get(req.provider, [])

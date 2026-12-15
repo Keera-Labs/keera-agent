@@ -86,3 +86,21 @@ class TestAgentTemplateController(TestCase, DatabaseTransaction):
         refreshed = await AgentTemplate.find(edited.id)
         self.assertEqual(refreshed.model, "claude-fable-5")
         self.assertEqual(refreshed.system_prompt, "USER EDITED PROMPT")
+
+    async def test_spawn_agent_honors_auto_provider_and_complexity(self):
+        from databases.factories.project_factory import ProjectFactory
+
+        project = await ProjectFactory.new().create()
+        response = await self.post(
+            f"/api/projects/{project.id}/agents",
+            json={
+                "name": "Auto Agent",
+                "agent_type": "software_engineer",
+                "provider": "auto",
+                "complexity": "auto",
+            },
+        )
+        response.assert_ok()
+        attrs = response.json()["data"]["attributes"]
+        self.assertIn(attrs["provider"], ("claude", "codex", "gemini"))
+        self.assertTrue(bool(attrs["model"]))

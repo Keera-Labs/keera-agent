@@ -2,6 +2,23 @@ import type { AgentFlags } from '@/queries/agentQuery'
 
 export type { AgentFlags }
 
+export type TemplateComplexity = 'auto' | 'easy' | 'medium' | 'hard'
+
+export interface AgentTemplateOverrides {
+    provider: boolean
+    complexity: boolean
+    permissions: boolean
+    prompt: boolean
+}
+
+export interface AgentTemplateGlobalValues {
+    provider: string
+    complexity: TemplateComplexity
+    plan_mode: boolean
+    dangerously_skip_permissions: boolean
+    system_prompt: string | null
+}
+
 export interface AgentTemplate {
     id: number
     name: string
@@ -9,15 +26,17 @@ export interface AgentTemplate {
     agent_type: string
     system_prompt: string | null
     provider: string
+    complexity?: TemplateComplexity
     model: string
     flags: AgentFlags
     dangerously_skip_permissions: boolean
     plan_mode: boolean
     is_builtin: boolean
-    // Two-tier scoping (task #283). project_id null = global template.
     project_id?: number | null
     source_template_id?: number | null
     is_override?: boolean
+    overrides?: AgentTemplateOverrides
+    global_values?: AgentTemplateGlobalValues | null
 }
 
 export const AGENT_TYPE_LABELS: Record<string, string> = {

@@ -12,6 +12,7 @@ class AgentTemplateFactory(Factory):
             "description": "orig desc",
             "agent_type": "software_engineer",
             "provider": "claude",
+            "complexity": "auto",
             "system_prompt": "orig prompt",
             "model": "claude-sonnet-5",
             "flags": {},

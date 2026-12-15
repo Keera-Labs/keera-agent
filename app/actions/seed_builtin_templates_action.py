@@ -17,6 +17,7 @@ def global_template_fields(tpl: AgentTemplateSeed) -> dict:
         "description": tpl.description,
         "agent_type": tpl.agent_type,
         "provider": tpl.provider,
+        "complexity": tpl.complexity,
         "system_prompt": default_system_prompt(tpl.agent_type),
         "model": tpl.model,
         "flags": _json.dumps(tpl.flags),

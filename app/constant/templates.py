@@ -8,6 +8,7 @@ class AgentTemplateSeed(BaseModel):
     description: str
     agent_type: str
     provider: str = "codex"
+    complexity: str = "auto"
     model: str = "gpt-5.6-terra"
     dangerously_skip_permissions: bool = True
     plan_mode: bool = False

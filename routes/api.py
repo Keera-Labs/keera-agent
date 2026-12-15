@@ -7,6 +7,9 @@ from app.application.api.engineering_manager.controllers import (
     restart_controller as engineering_manager_restart_controller,
 )
 from app.application.api.github.controllers import webhook_controller as github_webhook_controller
+from app.application.api.projects.controllers import (
+    permission_controller as project_permission_controller,
+)
 from app.application.api.settings.controllers import (
     summary_controller as settings_summary_controller,
 )
@@ -41,6 +44,8 @@ router.delete("/api/projects/{project_id}", project_controller.destroy)
 router.patch("/api/projects/{project_id}/visibility", project_visibility_controller.update)
 router.get("/api/projects/{project_id}/task-rules", project_task_rules_controller.show)
 router.put("/api/projects/{project_id}/task-rules", project_task_rules_controller.update)
+router.get("/api/projects/{project_id}/permissions", project_permission_controller.show)
+router.patch("/api/projects/{project_id}/permissions", project_permission_controller.update)
 router.post("/api/projects/{project_id}/upload-image", project_controller.upload_image)
 router.post("/api/projects/{project_id}/open-directory", project_controller.open_directory)
 

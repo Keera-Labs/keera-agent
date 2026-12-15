@@ -5,13 +5,32 @@ from pydantic import BaseModel, Field, field_validator
 from app.ai import providers
 from app.constant.agent_types import ALLOWED_AGENT_TYPES
 
+AUTO_PROVIDER = "auto"
+ALLOWED_TEMPLATE_COMPLEXITIES = ("auto", "easy", "medium", "hard")
+
+
+def _validate_template_provider(value: str) -> str:
+    cleaned = value.strip()
+    if cleaned == AUTO_PROVIDER:
+        return cleaned
+    providers.get(cleaned)
+    return cleaned
+
+
+def _validate_template_complexity(value: str) -> str:
+    cleaned = value.strip().lower()
+    if cleaned not in ALLOWED_TEMPLATE_COMPLEXITIES:
+        raise ValueError(f"invalid complexity; allowed: {list(ALLOWED_TEMPLATE_COMPLEXITIES)}")
+    return cleaned
+
 
 class AgentTemplateStoreRequest(BaseModel):
     name: str
     description: Optional[str] = None
     agent_type: str = "software_engineer"
     provider: str = "codex"
-    model: str = "gpt-5.6-terra"
+    complexity: str = "auto"
+    model: Optional[str] = None
     system_prompt: Optional[str] = None
     flags: dict = Field(default_factory=dict)
     permissions_allow: list[str] = Field(default_factory=list)
@@ -19,20 +38,33 @@ class AgentTemplateStoreRequest(BaseModel):
     dangerously_skip_permissions: bool = True
     plan_mode: bool = False
 
-    @field_validator("name", "model")
+    @field_validator("name")
     @classmethod
-    def _not_blank(cls, value: str, info) -> str:
+    def _name_not_blank(cls, value: str, info) -> str:
         value = value.strip()
         if not value:
             raise ValueError(f"{info.field_name} must not be empty")
         return value
 
+    @field_validator("model")
+    @classmethod
+    def _model_not_blank_if_set(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        value = value.strip()
+        if not value:
+            raise ValueError("model must not be empty")
+        return value
+
     @field_validator("provider")
     @classmethod
     def _known_provider(cls, value: str) -> str:
-        value = value.strip()
-        providers.get(value)
-        return value
+        return _validate_template_provider(value)
+
+    @field_validator("complexity")
+    @classmethod
+    def _known_complexity(cls, value: str) -> str:
+        return _validate_template_complexity(value)
 
     @field_validator("agent_type")
     @classmethod
@@ -47,6 +79,7 @@ class AgentTemplateUpdateRequest(BaseModel):
     description: Optional[str] = None
     agent_type: Optional[str] = None
     provider: Optional[str] = None
+    complexity: Optional[str] = None
     model: Optional[str] = None
     system_prompt: Optional[str] = None
     flags: Optional[dict] = None
@@ -70,9 +103,14 @@ class AgentTemplateUpdateRequest(BaseModel):
     def _known_provider_if_set(cls, value: Optional[str]) -> Optional[str]:
         if value is None:
             return None
-        value = value.strip()
-        providers.get(value)
-        return value
+        return _validate_template_provider(value)
+
+    @field_validator("complexity")
+    @classmethod
+    def _known_complexity_if_set(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        return _validate_template_complexity(value)
 
     @field_validator("agent_type")
     @classmethod

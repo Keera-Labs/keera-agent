@@ -41,23 +41,30 @@ class AgentStoreRequest(BaseModel):
             raise ValueError(f"{info.field_name} must not be empty")
         return v
 
+    @field_validator("complexity", mode="before")
+    @classmethod
+    def _coerce_auto_complexity(cls, value):
+        if isinstance(value, str) and value.strip().lower() == "auto":
+            return TaskComplexity.MEDIUM
+        return value
+
     @model_validator(mode="after")
     def _complexity_selects_model(self):
-        # Legacy callers omit provider and expect complexity to override model.
-        # Provider-aware forms send provider explicitly, so their chosen model wins.
-        # A None model is resolved from the saved complexity settings at create time.
-        if "provider" not in self.model_fields_set:
+        if "provider" not in self.model_fields_set or self.provider == "auto":
             self.model = None
         return self
 
     @model_validator(mode="after")
     def _thinking_level_supported(self):
-        _validate_thinking_level(self.provider, self.thinking_level)
+        if self.provider != "auto":
+            _validate_thinking_level(self.provider, self.thinking_level)
         return self
 
     @field_validator("provider")
     @classmethod
     def _known_provider(cls, value: str) -> str:
+        if value == "auto":
+            return value
         from app.ai import providers
 
         providers.get(value)
