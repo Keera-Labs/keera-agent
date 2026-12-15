@@ -97,7 +97,10 @@ watch(agentTemplates, templates => {
     if (!tpl) return
     description.value ||= tpl.description ?? ''
     systemPrompt.value ||= tpl.system_prompt ?? ''
-    provider.value = tpl.provider ?? 'codex'
+    provider.value = tpl.provider === 'auto' ? initialProvider.value : (tpl.provider ?? 'codex')
+    if (tpl.complexity && tpl.complexity !== 'auto') {
+        complexity.value = tpl.complexity
+    }
 })
 
 function onOpenChange(open: boolean) {
@@ -119,7 +122,8 @@ function applyTemplate(tpl: AgentTemplate | null) {
     }
     selectedTemplateId.value = tpl.id
     agentType.value = tpl.agent_type
-    provider.value = tpl.provider ?? 'codex'
+    provider.value = tpl.provider === 'auto' ? initialProvider.value : (tpl.provider ?? 'codex')
+    complexity.value = tpl.complexity && tpl.complexity !== 'auto' ? tpl.complexity : 'medium'
     flags.value = tpl.flags ?? {}
     planMode.value = !!tpl.plan_mode
     description.value = tpl.description ?? ''

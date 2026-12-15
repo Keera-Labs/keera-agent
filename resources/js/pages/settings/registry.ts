@@ -1,7 +1,7 @@
 import type { Component } from 'vue'
+import AgentsSection from './AgentsSection.vue'
 import GeneralSettingsSection from './GeneralSettingsSection.vue'
 import GlobalMcpServersSection from './GlobalMcpServersSection.vue'
-import LegacyAgentsSection from './LegacyAgentsSection.vue'
 import LegacyEditorSection from './LegacyEditorSection.vue'
 import PluginsTab from './PluginsTab.vue'
 import ProjectCommandsSection from './ProjectCommandsSection.vue'
@@ -69,7 +69,7 @@ export const GLOBAL_SETTINGS_GROUPS: SettingsNavGroup[] = [
                 group: 'ai',
                 scope: 'global',
                 iconPath: SECTION_ICONS.agents,
-                component: LegacyAgentsSection,
+                component: AgentsSection,
             },
             {
                 id: 'mcp',
@@ -193,9 +193,7 @@ export const PROJECT_SETTINGS_GROUPS: SettingsNavGroup[] = [
                 group: 'ai',
                 scope: 'project',
                 iconPath: SECTION_ICONS.agents,
-                component: SettingsPlaceholder,
-                placeholder: true,
-                description: 'Project agent prompt and template overrides will appear here.',
+                component: AgentsSection,
                 summaryKey: 'agents',
             },
             {

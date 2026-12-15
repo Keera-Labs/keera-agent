@@ -2,19 +2,45 @@ from fastapi import Request
 from fastapi.responses import JSONResponse
 
 from app.actions.provider_model_validate_action import ProviderModelValidateAction
-from app.constant.complexity import DEFAULT_MODEL
+from app.constant.complexity import DEFAULT_MODEL, TaskComplexity
+from app.controllers.global_settings_controller import complexity_model
 from app.models.AgentTemplate import AgentTemplate
 from app.requests.agent_template_request import (
+    AUTO_PROVIDER,
     AgentTemplateStoreRequest,
     AgentTemplateUpdateRequest,
 )
 
 
-async def _validate_configured_model(
+def _complexity_tier(value: str | None) -> TaskComplexity:
+    if value and value != "auto":
+        return TaskComplexity(value)
+    return TaskComplexity.MEDIUM
+
+
+async def _resolve_and_validate_model(
     body: dict, template: AgentTemplate | None = None
 ) -> JSONResponse | None:
     provider = body.get("provider") or getattr(template, "provider", None) or "claude"
-    model = body.get("model") or getattr(template, "model", None) or DEFAULT_MODEL
+    complexity = body.get("complexity") or getattr(template, "complexity", None) or "auto"
+
+    if provider == AUTO_PROVIDER:
+        if template is None and not body.get("model"):
+            body["model"] = DEFAULT_MODEL
+        return None
+
+    explicit_model = body.get("model")
+    if explicit_model is not None:
+        model = explicit_model
+    elif template is None or "provider" in body or "complexity" in body:
+        model = await complexity_model(provider, _complexity_tier(complexity))
+        body["model"] = model
+    else:
+        existing_provider = getattr(template, "provider", None)
+        if existing_provider == AUTO_PROVIDER:
+            return None
+        model = getattr(template, "model", None) or DEFAULT_MODEL
+
     try:
         await ProviderModelValidateAction(provider, model).execute()
     except ValueError as exc:
@@ -22,7 +48,41 @@ async def _validate_configured_model(
     return None
 
 
-def _serialize(t: AgentTemplate) -> dict:
+def _field_overrides(t: AgentTemplate, source: AgentTemplate | None) -> dict[str, bool]:
+    if getattr(t, "project_id", None) is None or source is None:
+        return {
+            "provider": False,
+            "complexity": False,
+            "permissions": False,
+            "prompt": False,
+        }
+    return {
+        "provider": (getattr(t, "provider", "claude") or "claude")
+        != (getattr(source, "provider", "claude") or "claude"),
+        "complexity": (getattr(t, "complexity", None) or "auto")
+        != (getattr(source, "complexity", None) or "auto"),
+        "permissions": bool(getattr(t, "plan_mode", False))
+        != bool(getattr(source, "plan_mode", False))
+        or bool(getattr(t, "dangerously_skip_permissions", True))
+        != bool(getattr(source, "dangerously_skip_permissions", True)),
+        "prompt": (getattr(t, "system_prompt", None) or "").strip()
+        != (getattr(source, "system_prompt", None) or "").strip(),
+    }
+
+
+def _global_values(source: AgentTemplate | None) -> dict | None:
+    if source is None:
+        return None
+    return {
+        "provider": getattr(source, "provider", "claude") or "claude",
+        "complexity": getattr(source, "complexity", None) or "auto",
+        "plan_mode": bool(getattr(source, "plan_mode", False)),
+        "dangerously_skip_permissions": bool(getattr(source, "dangerously_skip_permissions", True)),
+        "system_prompt": source.system_prompt,
+    }
+
+
+def _serialize(t: AgentTemplate, source: AgentTemplate | None = None) -> dict:
     project_id = getattr(t, "project_id", None)
     return {
         "id": t.id,
@@ -31,6 +91,7 @@ def _serialize(t: AgentTemplate) -> dict:
         "agent_type": t.agent_type,
         "system_prompt": t.system_prompt,
         "provider": getattr(t, "provider", "claude"),
+        "complexity": getattr(t, "complexity", None) or "auto",
         "model": t.model,
         "permissions_allow": getattr(t, "permissions_allow", None) or [],
         "permissions_deny": getattr(t, "permissions_deny", None) or [],
@@ -41,17 +102,19 @@ def _serialize(t: AgentTemplate) -> dict:
         "project_id": project_id,
         "source_template_id": getattr(t, "source_template_id", None),
         "is_override": project_id is not None,
+        "overrides": _field_overrides(t, source),
+        "global_values": _global_values(source),
         "created_at": str(t.created_at) if t.created_at else None,
     }
 
 
-# Columns copied verbatim when forking a global template into a project override.
 _COPYABLE_COLUMNS = (
     "name",
     "description",
     "agent_type",
     "system_prompt",
     "provider",
+    "complexity",
     "model",
     "flags",
     "permissions_allow",
@@ -62,8 +125,6 @@ _COPYABLE_COLUMNS = (
 
 
 def _apply_body(template: AgentTemplate, body: dict) -> None:
-    """Mutate a template model in place from a request body (shared by global and
-    project-scoped updates)."""
     if "name" in body:
         template.name = (body["name"] or "").strip()
     if "description" in body:
@@ -72,10 +133,12 @@ def _apply_body(template: AgentTemplate, body: dict) -> None:
         template.agent_type = (body["agent_type"] or "software_engineer").strip()
     if "system_prompt" in body:
         template.system_prompt = (body["system_prompt"] or "").strip() or None
-    if "model" in body:
+    if "model" in body and body["model"] is not None:
         template.model = (body["model"] or DEFAULT_MODEL).strip()
     if "provider" in body:
         template.provider = (body["provider"] or "claude").strip()
+    if "complexity" in body:
+        template.complexity = (body["complexity"] or "auto").strip().lower()
     if "flags" in body:
         template.flags = body["flags"] or {}
     if "permissions_allow" in body:
@@ -94,6 +157,7 @@ def _new_template_fields(body: dict) -> dict:
         "description": (body.get("description") or "").strip() or None,
         "agent_type": (body.get("agent_type") or "software_engineer").strip(),
         "provider": (body.get("provider") or "claude").strip(),
+        "complexity": (body.get("complexity") or "auto").strip().lower(),
         "model": (body.get("model") or DEFAULT_MODEL).strip(),
         "system_prompt": (body.get("system_prompt") or "").strip() or None,
         "flags": body.get("flags") or {},
@@ -104,11 +168,7 @@ def _new_template_fields(body: dict) -> dict:
     }
 
 
-# ── GLOBAL templates (project_id NULL) ────────────────────────────────────────
-
-
 async def index(request: Request):
-    """List GLOBAL templates — built-ins first, then user-created alphabetically."""
     templates = await (
         AgentTemplate.where_null("project_id")
         .order_by("is_builtin", "desc")
@@ -119,9 +179,8 @@ async def index(request: Request):
 
 
 async def store(request: Request, body: AgentTemplateStoreRequest):
-    """Create a new user-defined GLOBAL template."""
     fields = body.model_dump()
-    if error := await _validate_configured_model(fields):
+    if error := await _resolve_and_validate_model(fields):
         return error
 
     template = await AgentTemplate.create(
@@ -136,12 +195,10 @@ async def store(request: Request, body: AgentTemplateStoreRequest):
 
 
 async def update(request: Request, body: AgentTemplateUpdateRequest, template_id: int):
-    """Update a GLOBAL template. Built-ins are editable too; startup seeding is
-    insert-if-missing only, so edits survive a re-seed (use Sync to revert)."""
     template = await AgentTemplate.find_or_fail(template_id)
 
     fields = body.model_dump(exclude_unset=True)
-    if error := await _validate_configured_model(fields, template):
+    if error := await _resolve_and_validate_model(fields, template):
         return error
     _apply_body(template, fields)
     await template.save()
@@ -149,7 +206,6 @@ async def update(request: Request, body: AgentTemplateUpdateRequest, template_id
 
 
 async def destroy(request: Request, template_id: int):
-    """Delete a user-defined GLOBAL template. Built-ins cannot be deleted."""
     template = await AgentTemplate.find_or_fail(template_id)
     if getattr(template, "is_builtin", False):
         return JSONResponse({"error": "Built-in templates cannot be deleted"}, status_code=403)
@@ -158,20 +214,15 @@ async def destroy(request: Request, template_id: int):
 
 
 async def sync_defaults(request: Request):
-    """Re-pull code defaults into the global built-in rows, overwriting edits."""
     from app.actions.sync_global_templates_action import SyncGlobalTemplatesAction
 
     synced = await SyncGlobalTemplatesAction().execute()
     return JSONResponse({"ok": True, "synced": synced})
 
 
-# ── PROJECT-scoped templates (effective list + copy-on-write) ─────────────────
-
-
-async def _effective_for_project(project_id: int) -> list[AgentTemplate]:
-    """Resolve the effective template list for a project: a project override
-    where one shadows a global, otherwise the global, plus any templates created
-    fresh inside the project."""
+async def _effective_for_project(
+    project_id: int,
+) -> list[tuple[AgentTemplate, AgentTemplate | None]]:
     globals_ = await AgentTemplate.where_null("project_id").get()
     overrides = await AgentTemplate.where("project_id", project_id).get()
 
@@ -179,25 +230,28 @@ async def _effective_for_project(project_id: int) -> list[AgentTemplate]:
         o.source_template_id: o for o in overrides if o.source_template_id is not None
     }
 
-    effective = [override_by_source.get(g.id, g) for g in globals_]
-    effective.extend(o for o in overrides if o.source_template_id is None)
+    effective: list[tuple[AgentTemplate, AgentTemplate | None]] = [
+        (override_by_source[g.id], g) if g.id in override_by_source else (g, g) for g in globals_
+    ]
+    effective.extend((o, None) for o in overrides if o.source_template_id is None)
 
     effective.sort(
-        key=lambda t: (0 if getattr(t, "is_builtin", False) else 1, (t.name or "").lower())
+        key=lambda pair: (
+            0 if getattr(pair[0], "is_builtin", False) else 1,
+            (pair[0].name or "").lower(),
+        )
     )
     return effective
 
 
 async def project_index(request: Request, project_id: int):
-    """Effective (resolved) template list for a project."""
     effective = await _effective_for_project(project_id)
-    return JSONResponse([_serialize(t) for t in effective])
+    return JSONResponse([_serialize(t, source) for t, source in effective])
 
 
 async def project_store(request: Request, body: AgentTemplateStoreRequest, project_id: int):
-    """Create a template that lives only inside this project."""
     fields = body.model_dump()
-    if error := await _validate_configured_model(fields):
+    if error := await _resolve_and_validate_model(fields):
         return error
 
     template = await AgentTemplate.create(
@@ -214,38 +268,38 @@ async def project_store(request: Request, body: AgentTemplateStoreRequest, proje
 async def project_update(
     request: Request, body: AgentTemplateUpdateRequest, project_id: int, template_id: int
 ):
-    """Copy-on-write edit within a project.
-
-    - Editing an existing project override updates it in place.
-    - Editing a global forks a project-scoped override (never mutates the global).
-    """
     template = await AgentTemplate.find_or_fail(template_id)
-
-    fields = body.model_dump(exclude_unset=True)
-    if error := await _validate_configured_model(fields, template):
-        return error
     tpl_project = getattr(template, "project_id", None)
 
-    # Already a project row for THIS project → update in place.
-    if tpl_project == project_id:
-        _apply_body(template, fields)
-        await template.save()
-        return JSONResponse(_serialize(template))
-
-    # A row scoped to a different project is not addressable here.
-    if tpl_project is not None:
+    if tpl_project is not None and tpl_project != project_id:
         return JSONResponse({"error": "Template not found"}, status_code=404)
 
-    # It's a global → fork (or update an existing fork of it).
+    fields = body.model_dump(exclude_unset=True)
+
+    if tpl_project == project_id:
+        if error := await _resolve_and_validate_model(fields, template):
+            return error
+        _apply_body(template, fields)
+        await template.save()
+        source = (
+            await AgentTemplate.find(template.source_template_id)
+            if template.source_template_id is not None
+            else None
+        )
+        return JSONResponse(_serialize(template, source))
+
     existing = await (
         AgentTemplate.where("project_id", project_id)
         .where("source_template_id", template.id)
         .first()
     )
+    if error := await _resolve_and_validate_model(fields, existing or template):
+        return error
+
     if existing:
         _apply_body(existing, fields)
         await existing.save()
-        return JSONResponse(_serialize(existing))
+        return JSONResponse(_serialize(existing, template))
 
     copied_fields = {col: getattr(template, col, None) for col in _COPYABLE_COLUMNS}
     override = AgentTemplate()
@@ -256,11 +310,10 @@ async def project_update(
     override.source_template_id = template.id
     _apply_body(override, fields)
     await override.save()
-    return JSONResponse(_serialize(override), status_code=201)
+    return JSONResponse(_serialize(override, template), status_code=201)
 
 
 async def project_destroy(request: Request, project_id: int, template_id: int):
-    """Delete a project-scoped override/template. Reverts to the global (if any)."""
     template = await AgentTemplate.find_or_fail(template_id)
     if getattr(template, "project_id", None) != project_id:
         return JSONResponse({"error": "Template not found"}, status_code=404)
@@ -269,7 +322,6 @@ async def project_destroy(request: Request, project_id: int, template_id: int):
 
 
 async def project_reset(request: Request, project_id: int):
-    """Remove all of a project's overrides — revert entirely to global templates."""
     removed = await AgentTemplate.where("project_id", project_id).count()
     await AgentTemplate.where("project_id", project_id).delete()
     return JSONResponse({"ok": True, "removed": removed})
