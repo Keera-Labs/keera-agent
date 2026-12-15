@@ -7,6 +7,9 @@ from app.application.api.engineering_manager.controllers import (
     restart_controller as engineering_manager_restart_controller,
 )
 from app.application.api.github.controllers import webhook_controller as github_webhook_controller
+from app.application.api.settings.controllers import (
+    summary_controller as settings_summary_controller,
+)
 from app.application.api.tasks.controllers import task_controller
 from app.controllers import (
     project_controller,
@@ -22,6 +25,8 @@ router.post("/api/github/webhook", github_webhook_controller.store)
 router.get("/api/engineering-manager", engineering_manager_controller.show)
 router.patch("/api/engineering-manager", engineering_manager_controller.update)
 router.post("/api/engineering-manager/restart", engineering_manager_restart_controller.store)
+
+router.get("/api/settings/summary", settings_summary_controller.show)
 
 router.get("/api/workspaces", workspace_controller.index)
 router.post("/api/workspaces", workspace_controller.store)

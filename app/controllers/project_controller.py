@@ -11,6 +11,7 @@ from fastapi_startkit.storage.storage import Storage
 from app.actions.claude_hook_action import ClaudeHookAction
 from app.actions.mcp_setting_write_action import McpSettingWriteAction
 from app.events.sidebar_events import SidebarScope, broadcast_sidebar_changed
+from app.infrastructure.services.vcs.git.probe import probe_git_directory
 from app.models.AgentMessage import AgentMessage
 from app.models.Project import Project
 
@@ -69,9 +70,31 @@ async def index(request: Request):
 async def validate_path(request: Request):
     path = request.query_params.get("path", "").strip()
     if not path:
-        return JSONResponse({"exists": False, "expanded": ""})
+        return JSONResponse(
+            {"exists": False, "expanded": "", "is_git": False, "branch": None, "remote": None}
+        )
     expanded = os.path.expanduser(path)
-    return JSONResponse({"exists": os.path.isdir(expanded), "expanded": expanded})
+    exists = os.path.isdir(expanded)
+    if not exists:
+        return JSONResponse(
+            {
+                "exists": False,
+                "expanded": expanded,
+                "is_git": False,
+                "branch": None,
+                "remote": None,
+            }
+        )
+    git_info = await probe_git_directory(expanded)
+    return JSONResponse(
+        {
+            "exists": True,
+            "expanded": expanded,
+            "is_git": git_info.is_git,
+            "branch": git_info.branch,
+            "remote": git_info.remote,
+        }
+    )
 
 
 async def update(request: Request, project_id: int):
@@ -217,7 +240,13 @@ async def store(request: Request):
     if not name or not path:
         if is_inertia:
             return _inertia_error(request, {"_": "name and path are required"}, 422)
-        return JSONResponse({"error": "name and path are required"}, status_code=422)
+        return JSONResponse(
+            {
+                "error": "name and path are required",
+                "errors": {"error": "name and path are required"},
+            },
+            status_code=422,
+        )
 
     existing = await Project.where("name", name).first()
     if existing:
@@ -231,7 +260,12 @@ async def store(request: Request):
             if is_inertia:
                 return _inertia_error(request, {"path_not_found": expanded_path}, 422)
             return JSONResponse(
-                {"error": "path_not_found", "expanded": expanded_path}, status_code=422
+                {
+                    "error": "path_not_found",
+                    "expanded": expanded_path,
+                    "errors": {"error": "path_not_found", "expanded": expanded_path},
+                },
+                status_code=422,
             )
         os.makedirs(expanded_path, exist_ok=True)
 

@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mount } from '@vue/test-utils'
 import { PiniaColada } from '@pinia/colada'
+import { mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { reactive } from 'vue'
 import { useAppLayoutStore } from '@/stores/appLayoutStore'
 import Settings from './Index.vue'
@@ -26,16 +26,22 @@ beforeEach(() => {
 
 afterEach(() => vi.unstubAllGlobals())
 
-describe('Settings page', () => {
-    it('opens the Settings modal on the first section', () => {
-        expect(mountAt('/settings').settingsSection).toBe('general')
+describe('Settings entry page', () => {
+    it('opens the Settings modal on the default global section', () => {
+        const layout = mountAt('/settings')
+        expect(layout.settingsSection).toBe('models')
+        expect(layout.settingsProjectSlug).toBeNull()
     })
 
-    it('deep-links to the section named in ?section=', () => {
-        expect(mountAt('/settings?section=editor').settingsSection).toBe('editor')
+    it('opens the section named in ?section=', () => {
+        const layout = mountAt('/settings?section=editor')
+        expect(layout.settingsSection).toBe('editor')
+        expect(layout.settingsProjectSlug).toBeNull()
     })
 
-    it('ignores an unknown section', () => {
-        expect(mountAt('/settings?section=nope').settingsSection).toBe('general')
+    it('opens project scope when ?project= is provided', () => {
+        const layout = mountAt('/settings?project=salut-ai&section=commands')
+        expect(layout.settingsSection).toBe('commands')
+        expect(layout.settingsProjectSlug).toBe('salut-ai')
     })
 })

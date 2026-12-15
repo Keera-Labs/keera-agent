@@ -12,7 +12,7 @@ import { ENGINEERING_MANAGER_QUERY_KEY } from '@/queries/engineeringManagerQuery
 import useProjects, { PROJECTS_QUERY_KEY } from '@/queries/projectsQuery'
 import { useTasks } from '@/queries/taskQuery'
 import { WORKSPACES_QUERY_KEY } from '@/queries/workspacesQuery'
-import type { SettingsSectionId } from '@/layouts/settings/sections'
+import { DEFAULT_SECTION_BY_SCOPE } from '@/pages/settings/registry'
 import { useAppearanceSettingsStore } from '@/stores/appearanceSettingsStore'
 import { useEditorSettingsStore } from '@/stores/editorSettingsStore'
 import { useProjectStore } from '@/stores/projectStore'
@@ -78,7 +78,8 @@ export const useAppLayoutStore = defineStore('appLayout', () => {
     const showProjectSearch = ref(false)
     const showEngineeringManagerSettings = ref(false)
     // The open Settings section, or null while the Settings modal is closed.
-    const settingsSection = ref<SettingsSectionId | null>(null)
+    const settingsSection = ref<string | null>(null)
+    const settingsProjectSlug = ref<string | null>(null)
     // The project whose system prompt / permissions dialog is open, or null when closed.
     const systemPromptProject = ref<Project | null>(null)
     const permissionsProject = ref<Project | null>(null)
@@ -195,19 +196,23 @@ export const useAppLayoutStore = defineStore('appLayout', () => {
         terminals.parkEmTerminal(terminalHolder.value)
     }
 
-    function openSettings(section: SettingsSectionId = 'general') {
-        settingsSection.value = section
+    function openSettings(section?: string, projectSlug: string | null = null) {
+        const nextProject = projectSlug ?? null
+        settingsProjectSlug.value = nextProject
+        settingsSection.value = section ?? DEFAULT_SECTION_BY_SCOPE[nextProject ? 'project' : 'global']
     }
 
     function closeSettings() {
         settingsSection.value = null
-        // /settings is only a deep link into the modal; closing it leaves for the dashboard.
+        settingsProjectSlug.value = null
         if (page.component === 'settings/Index') router.visit('/', { replace: true })
     }
 
-    // Back/forward or any link away from /settings takes the modal with it.
     watch(() => page.url, url => {
-        if (!url.startsWith('/settings')) settingsSection.value = null
+        if (!url.startsWith('/settings')) {
+            settingsSection.value = null
+            settingsProjectSlug.value = null
+        }
     })
 
     function refreshData() {
@@ -220,6 +225,9 @@ export const useAppLayoutStore = defineStore('appLayout', () => {
         if ((e.metaKey || e.ctrlKey) && e.key === 'p') {
             e.preventDefault()
             showProjectSearch.value = !showProjectSearch.value
+        } else if ((e.metaKey || e.ctrlKey) && e.key === ',') {
+            e.preventDefault()
+            if (!settingsSection.value) openSettings()
         }
     }
     // Scoped to xterm so forms, inputs and the editor keep Enter/Tab/arrow behaviour.
@@ -245,6 +253,7 @@ export const useAppLayoutStore = defineStore('appLayout', () => {
         showProjectSearch,
         showEngineeringManagerSettings,
         settingsSection,
+        settingsProjectSlug,
         openSettings,
         closeSettings,
         systemPromptProject,
