@@ -225,4 +225,26 @@ describe('Settings full-page shell', () => {
         window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }))
         expect(visitMock).toHaveBeenCalledWith('/keera-agent/tasks')
     })
+
+    it('ignores Escape when triggered inside an input, textarea, select, or open dialog', async () => {
+        const { wrapper } = mountAt('/settings?section=add-project')
+        await flushPromises()
+
+        const folderInput = wrapper.find('[data-testid="add-project-folder"]').element
+        folderInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+        expect(visitMock).not.toHaveBeenCalled()
+
+        const textarea = document.createElement('textarea')
+        document.body.appendChild(textarea)
+        textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+        expect(visitMock).not.toHaveBeenCalled()
+        textarea.remove()
+
+        const dialog = document.createElement('div')
+        dialog.setAttribute('role', 'dialog')
+        document.body.appendChild(dialog)
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }))
+        expect(visitMock).not.toHaveBeenCalled()
+        dialog.remove()
+    })
 })

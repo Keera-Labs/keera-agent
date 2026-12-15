@@ -122,8 +122,21 @@ function exitSettings() {
     router.visit(target)
 }
 
+function isEditableOrDialogTarget(target: EventTarget | null): boolean {
+    if (document.querySelector('[role="dialog"], [aria-modal="true"], dialog[open]')) {
+        return true
+    }
+    if (!(target instanceof HTMLElement)) return false
+    const tag = target.tagName
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable) {
+        return true
+    }
+    return Boolean(target.closest('[contenteditable=""], [contenteditable="true"], [role="dialog"], [aria-modal="true"], dialog'))
+}
+
 function onKeyDown(event: KeyboardEvent) {
     if (event.key !== 'Escape' || event.defaultPrevented) return
+    if (isEditableOrDialogTarget(event.target)) return
     event.preventDefault()
     exitSettings()
 }
