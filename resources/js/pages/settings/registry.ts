@@ -1,5 +1,6 @@
 import type { Component } from 'vue'
 import AgentsSection from './AgentsSection.vue'
+import AiModelsSection from './AiModelsSection.vue'
 import GeneralSettingsSection from './GeneralSettingsSection.vue'
 import GlobalMcpServersSection from './GlobalMcpServersSection.vue'
 import LegacyEditorSection from './LegacyEditorSection.vue'
@@ -8,7 +9,6 @@ import ProjectCommandsSection from './ProjectCommandsSection.vue'
 import ProjectGeneralSection from './ProjectGeneralSection.vue'
 import ProjectMcpServersSection from './ProjectMcpServersSection.vue'
 import ProjectWorkflowSection from './ProjectWorkflowSection.vue'
-import ProvidersTab from './ProvidersTab.vue'
 import SettingsPlaceholder from './SettingsPlaceholder.vue'
 import WorkflowsSection from './WorkflowsSection.vue'
 
@@ -61,7 +61,7 @@ export const GLOBAL_SETTINGS_GROUPS: SettingsNavGroup[] = [
                 group: 'ai',
                 scope: 'global',
                 iconPath: SECTION_ICONS.models,
-                component: ProvidersTab,
+                component: AiModelsSection,
             },
             {
                 id: 'agents',

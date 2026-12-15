@@ -27,6 +27,9 @@ from app.application.api.settings.controllers import (
     reset_controller as settings_reset_controller,
 )
 from app.application.api.settings.controllers import (
+    open_directory_controller as settings_open_directory_controller,
+)
+from app.application.api.settings.controllers import (
     summary_controller as settings_summary_controller,
 )
 from app.application.api.tasks.controllers import task_controller
@@ -55,6 +58,7 @@ router.patch("/api/settings/general", settings_general_controller.update)
 router.get("/api/settings/export", settings_export_controller.show)
 router.post("/api/settings/import", settings_import_controller.store)
 router.post("/api/settings/reset", settings_reset_controller.store)
+router.post("/api/settings/open-directory", settings_open_directory_controller.store)
 
 router.get("/api/mcp-servers", mcp_server_controller.index)
 router.post("/api/mcp-servers", mcp_server_controller.store)

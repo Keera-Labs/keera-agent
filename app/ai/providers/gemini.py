@@ -11,6 +11,9 @@ class GeminiProvider(Provider):
     display_name = "Gemini CLI"
     default_models = ("gemini-3.8-flash",)
     thinking_levels = ("low", "medium", "high", "xhigh", "max")
+    default_config_dir = "~/.gemini"
+    cli_binaries = ("gemini", "agy")
+    cli_label = "gemini CLI"
 
     def build_command(self, command: ProviderCommand) -> str:
         if command.binary == "agy":

@@ -3,20 +3,30 @@ export interface AIProvider {
     name: string
     models: string[]
     thinking_levels?: string[]
+    enabled?: boolean
+    config_dir?: string
+    default_config_dir?: string
+    cli_available?: boolean
+    cli_binary?: string | null
+    cli_status?: string
 }
 
 export interface GlobalSettings {
     max_agents_per_project?: number
     providers?: AIProvider[]
+    provider_models?: Record<string, string[]>
     default_provider?: string
     enforce_default_provider?: boolean
     provider_distribution?: ProviderDistribution
     distribution_providers?: string[]
+    provider_enabled?: Record<string, boolean>
+    provider_config_dirs?: Record<string, string>
+    claude_separate_config_per_agent?: boolean
     complexity_models?: Record<string, ComplexityModels>
     complexity_thinking_levels?: Record<string, ComplexityThinkingLevels>
 }
 
-export type ProviderDistribution = 'default' | 'even'
+export type ProviderDistribution = 'default' | 'even' | 'auto'
 export type Complexity = 'easy' | 'medium' | 'hard'
 export type ComplexityModels = Record<Complexity, string>
 export type ComplexityThinkingLevels = Record<Complexity, string | null>
