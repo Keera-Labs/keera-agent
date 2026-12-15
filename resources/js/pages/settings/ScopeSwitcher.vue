@@ -37,7 +37,7 @@ const scopeTileStyle = computed(() => {
     if (!props.selectedProject) {
         return { backgroundColor: '#1F1F1E', color: '#FFFFFF' }
     }
-    const colors = projectTileColors(props.selectedProject.slug)
+    const colors = projectTileColors(props.selectedProject.slug, props.selectedProject.color)
     return { backgroundColor: colors.bg, color: colors.fg }
 })
 
@@ -47,7 +47,7 @@ function customCountLabel(slug: string): string {
 }
 
 function projectTileStyle(project: Project) {
-    const colors = projectTileColors(project.slug)
+    const colors = projectTileColors(project.slug, project.color)
     return { backgroundColor: colors.bg, color: colors.fg }
 }
 

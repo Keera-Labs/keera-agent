@@ -15,6 +15,10 @@ export interface Project {
     workspace_id: number | null
     claude_status: 'running' | 'idle' | null
     system_prompt: string | null
+    color?: string | null
+    base_branch?: string | null
+    worktrees_dir?: string | null
+    worktree_copy_paths?: string[]
 }
 
 export interface Task {

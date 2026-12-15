@@ -8,8 +8,20 @@ from app.application.api.engineering_manager.controllers import (
 )
 from app.application.api.github.controllers import webhook_controller as github_webhook_controller
 from app.application.api.settings.controllers import (
+    export_controller as settings_export_controller,
+)
+from app.application.api.settings.controllers import (
+    general_controller as settings_general_controller,
+)
+from app.application.api.settings.controllers import (
+    import_controller as settings_import_controller,
+)
+from app.application.api.settings.controllers import (
     mcp_server_controller,
     project_mcp_server_controller,
+)
+from app.application.api.settings.controllers import (
+    reset_controller as settings_reset_controller,
 )
 from app.application.api.settings.controllers import (
     summary_controller as settings_summary_controller,
@@ -31,6 +43,11 @@ router.patch("/api/engineering-manager", engineering_manager_controller.update)
 router.post("/api/engineering-manager/restart", engineering_manager_restart_controller.store)
 
 router.get("/api/settings/summary", settings_summary_controller.show)
+router.get("/api/settings/general", settings_general_controller.show)
+router.patch("/api/settings/general", settings_general_controller.update)
+router.get("/api/settings/export", settings_export_controller.show)
+router.post("/api/settings/import", settings_import_controller.store)
+router.post("/api/settings/reset", settings_reset_controller.store)
 
 router.get("/api/mcp-servers", mcp_server_controller.index)
 router.post("/api/mcp-servers", mcp_server_controller.store)

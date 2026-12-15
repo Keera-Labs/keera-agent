@@ -19,7 +19,7 @@ const props = defineProps<{
 
 defineEmits<{ toggle: []; selectAgent: [agent: AgentSummary] }>()
 
-const color = computed(() => projectColor(props.project.id))
+const color = computed(() => projectColor(props.project.id, props.project.color))
 const expanded = computed(() => props.agents.length > 0 && !props.collapsed)
 </script>
 
@@ -27,6 +27,7 @@ const expanded = computed(() => props.agents.length > 0 && !props.collapsed)
     <div
         data-testid="project-card"
         :data-color="color.name"
+        :style="color.tintStyle"
         :class="['rounded-xl p-1', color.tint, props.active && 'ring-1 ring-inset ring-black/[0.08]']"
     >
         <ProjectItem :project="props.project" :color="color" :active="props.active" :status="props.status">

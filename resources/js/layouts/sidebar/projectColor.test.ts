@@ -40,4 +40,17 @@ describe('projectColor', () => {
             expect(color.tint.split('-')[1]).toBe(color.tile.split('-')[1])
         }
     })
+
+    it('uses a saved hex color with contrasting tile foreground and falls back when unset', () => {
+        const dark = projectColor(1, '#0B6E63')
+        expect(dark.name).toBe('#0B6E63')
+        expect(dark.tileStyle).toEqual({ backgroundColor: '#0B6E63', color: '#FFFFFF' })
+        expect(dark.tintStyle?.backgroundColor).toMatch(/^rgb\(/)
+
+        const light = projectColor(1, '#F5BC00')
+        expect(light.tileStyle).toEqual({ backgroundColor: '#F5BC00', color: '#2A1F00' })
+
+        expect(projectColor(1, null)).toBe(projectColor(1))
+        expect(projectColor(1, 'invalid')).toBe(projectColor(1))
+    })
 })

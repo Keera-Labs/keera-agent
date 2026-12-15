@@ -128,6 +128,7 @@ onBeforeUnmount(stopListening)
             </slot>
             <span
                 data-testid="project-tile"
+                :style="props.color.tileStyle"
                 :class="['w-5 h-5 rounded-md shrink-0 flex items-center justify-center text-ui-11 font-bold', props.color.tile, props.color.tileText]"
                 aria-hidden="true"
             >
@@ -154,6 +155,7 @@ onBeforeUnmount(stopListening)
             type="button"
             aria-label="Project actions"
             :aria-expanded="menuOpen"
+            :style="props.color.tintStyle"
             :class="[
                 'absolute right-1 top-1/2 -translate-y-1/2 w-6 h-6 rounded-md cursor-pointer flex items-center justify-center text-zinc-600',
                 props.color.tint,

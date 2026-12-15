@@ -1,9 +1,11 @@
 import type { Component } from 'vue'
+import GeneralSettingsSection from './GeneralSettingsSection.vue'
 import GlobalMcpServersSection from './GlobalMcpServersSection.vue'
 import LegacyAgentsSection from './LegacyAgentsSection.vue'
 import LegacyEditorSection from './LegacyEditorSection.vue'
 import PluginsTab from './PluginsTab.vue'
 import ProjectCommandsSection from './ProjectCommandsSection.vue'
+import ProjectGeneralSection from './ProjectGeneralSection.vue'
 import ProjectMcpServersSection from './ProjectMcpServersSection.vue'
 import ProvidersTab from './ProvidersTab.vue'
 import SettingsPlaceholder from './SettingsPlaceholder.vue'
@@ -99,9 +101,7 @@ export const GLOBAL_SETTINGS_GROUPS: SettingsNavGroup[] = [
                 group: 'app',
                 scope: 'global',
                 iconPath: SECTION_ICONS.general,
-                component: SettingsPlaceholder,
-                placeholder: true,
-                description: 'General application preferences will appear here.',
+                component: GeneralSettingsSection,
             },
             {
                 id: 'editor',
@@ -156,9 +156,7 @@ export const PROJECT_SETTINGS_GROUPS: SettingsNavGroup[] = [
                 group: 'project',
                 scope: 'project',
                 iconPath: SECTION_ICONS.general,
-                component: SettingsPlaceholder,
-                placeholder: true,
-                description: 'Project metadata, base branch, and repository settings will appear here.',
+                component: ProjectGeneralSection,
                 summaryKey: 'general',
             },
             {
