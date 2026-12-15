@@ -175,7 +175,7 @@ const permissionsIsOverride = computed(() => {
 
 const promptIsOverride = computed(() => {
     if (!isProjectScope.value || !globalBaseline.value) return false
-    return draft.system_prompt !== (globalBaseline.value.system_prompt ?? '')
+    return draft.system_prompt.trim() !== (globalBaseline.value.system_prompt ?? '').trim()
 })
 
 const showUseGlobalBanner = computed(() =>
@@ -216,7 +216,7 @@ const personaDirty = computed(() => {
         || draft.complexity !== ((tpl.complexity ?? 'auto') as TemplateComplexity)
         || draft.plan_mode !== basePlan
         || draft.dangerously_skip_permissions !== baseSkip
-        || draft.system_prompt !== (tpl.system_prompt ?? '')
+        || draft.system_prompt.trim() !== (tpl.system_prompt ?? '').trim()
     )
 })
 

@@ -321,4 +321,38 @@ describe('AgentsSection', () => {
             expect.anything(),
         )
     })
+
+    it('ignores trailing newline differences when computing prompt override and dirty state', async () => {
+        projectTemplates = [
+            makeTemplate({
+                id: 30,
+                name: 'PM',
+                agent_type: 'pm',
+                provider: 'codex',
+                complexity: 'hard',
+                plan_mode: true,
+                system_prompt: 'Coordinate {project.name}.',
+                is_builtin: false,
+                project_id: 1,
+                source_template_id: 1,
+                is_override: true,
+                overrides: { provider: true, complexity: false, permissions: false, prompt: false },
+                global_values: {
+                    provider: 'claude',
+                    complexity: 'hard',
+                    plan_mode: true,
+                    dangerously_skip_permissions: false,
+                    system_prompt: 'Coordinate {project.name}.\n',
+                },
+            }),
+        ]
+
+        const { w, formStore } = await mountSection('project', PROJECTS[0])
+
+        expect(w.find('[data-testid="override-badge-provider"]').exists()).toBe(true)
+        expect(w.find('[data-testid="override-badge-prompt"]').exists()).toBe(false)
+        expect(w.find('[data-testid="use-global-prompt-banner"]').exists()).toBe(true)
+        expect(w.get('[data-testid="persona-prompt-textarea"]').attributes('readonly')).toBeDefined()
+        expect(formStore.dirty).toBe(false)
+    })
 })

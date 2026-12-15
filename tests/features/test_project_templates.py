@@ -11,7 +11,9 @@ from fastapi_startkit.masoniteorm.testing import DatabaseTransaction
 
 from app.actions.seed_builtin_templates_action import SeedBuiltinTemplatesAction
 from app.actions.sync_global_templates_action import SyncGlobalTemplatesAction
+from app.constant.complexity import TaskComplexity
 from app.constant.templates import AGENT_TEMPLATES
+from app.controllers.global_settings_controller import complexity_model
 from app.models.AgentTemplate import AgentTemplate
 from databases.factories.agent_template_factory import AgentTemplateFactory
 from tests.test_case import TestCase
@@ -276,6 +278,73 @@ class TestProjectTemplates(TestCase, DatabaseTransaction):
             {"provider": True, "complexity": True, "permissions": True, "prompt": True},
         )
         self.assertEqual(overridden["global_values"]["system_prompt"], "Global prompt")
+
+    async def test_provider_override_does_not_mark_prompt_override_on_trailing_newline(self):
+        g = await AgentTemplateFactory.new().create(
+            name="t5488-trailing-newline",
+            agent_type="software_engineer",
+            provider="claude",
+            complexity="auto",
+            model="claude-sonnet-5",
+            plan_mode=False,
+            dangerously_skip_permissions=False,
+            system_prompt="Built-in prompt body\n",
+            is_builtin=True,
+            project_id=None,
+            source_template_id=None,
+        )
+
+        patched = await self.patch(
+            f"/api/projects/{PID}/agent-templates/{g.id}",
+            json={
+                "provider": "codex",
+                "system_prompt": "Built-in prompt body",
+            },
+        )
+        patched.assert_status(201)
+        self.assertEqual(
+            patched.json()["overrides"],
+            {"provider": True, "complexity": False, "permissions": False, "prompt": False},
+        )
+
+        after = await self.get(f"/api/projects/{PID}/agent-templates")
+        after.assert_ok()
+        row = self._by_name(after.json(), "t5488-trailing-newline")
+        self.assertEqual(
+            row["overrides"],
+            {"provider": True, "complexity": False, "permissions": False, "prompt": False},
+        )
+
+    async def test_updating_complexity_via_global_id_uses_existing_override_provider(self):
+        g = await AgentTemplateFactory.new().create(
+            name="t5488-fork-provider",
+            agent_type="software_engineer",
+            provider="codex",
+            complexity="auto",
+            model="gpt-5.6-terra",
+            is_builtin=False,
+            project_id=None,
+            source_template_id=None,
+        )
+
+        first = await self.patch(
+            f"/api/projects/{PID}/agent-templates/{g.id}",
+            json={"provider": "claude"},
+        )
+        first.assert_status(201)
+        override_id = first.json()["id"]
+        self.assertEqual(first.json()["provider"], "claude")
+
+        second = await self.patch(
+            f"/api/projects/{PID}/agent-templates/{g.id}",
+            json={"complexity": "hard"},
+        )
+        second.assert_ok()
+        expected_model = await complexity_model("claude", TaskComplexity.HARD)
+        self.assertEqual(second.json()["id"], override_id)
+        self.assertEqual(second.json()["provider"], "claude")
+        self.assertEqual(second.json()["complexity"], "hard")
+        self.assertEqual(second.json()["model"], expected_model)
 
 
 class TestSeedGlobals(TestCase, DatabaseTransaction):

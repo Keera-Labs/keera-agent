@@ -65,8 +65,8 @@ def _field_overrides(t: AgentTemplate, source: AgentTemplate | None) -> dict[str
         != bool(getattr(source, "plan_mode", False))
         or bool(getattr(t, "dangerously_skip_permissions", True))
         != bool(getattr(source, "dangerously_skip_permissions", True)),
-        "prompt": (getattr(t, "system_prompt", None) or "")
-        != (getattr(source, "system_prompt", None) or ""),
+        "prompt": (getattr(t, "system_prompt", None) or "").strip()
+        != (getattr(source, "system_prompt", None) or "").strip(),
     }
 
 
@@ -269,13 +269,16 @@ async def project_update(
     request: Request, body: AgentTemplateUpdateRequest, project_id: int, template_id: int
 ):
     template = await AgentTemplate.find_or_fail(template_id)
-
-    fields = body.model_dump(exclude_unset=True)
-    if error := await _resolve_and_validate_model(fields, template):
-        return error
     tpl_project = getattr(template, "project_id", None)
 
+    if tpl_project is not None and tpl_project != project_id:
+        return JSONResponse({"error": "Template not found"}, status_code=404)
+
+    fields = body.model_dump(exclude_unset=True)
+
     if tpl_project == project_id:
+        if error := await _resolve_and_validate_model(fields, template):
+            return error
         _apply_body(template, fields)
         await template.save()
         source = (
@@ -285,14 +288,14 @@ async def project_update(
         )
         return JSONResponse(_serialize(template, source))
 
-    if tpl_project is not None:
-        return JSONResponse({"error": "Template not found"}, status_code=404)
-
     existing = await (
         AgentTemplate.where("project_id", project_id)
         .where("source_template_id", template.id)
         .first()
     )
+    if error := await _resolve_and_validate_model(fields, existing or template):
+        return error
+
     if existing:
         _apply_body(existing, fields)
         await existing.save()
