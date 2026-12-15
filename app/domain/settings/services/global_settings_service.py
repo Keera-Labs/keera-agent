@@ -13,9 +13,14 @@ DEFAULT_SETTINGS: dict = {
     "enforce_default_provider": False,
     "provider_distribution": "default",
     "distribution_providers": [provider.slug for provider in providers.all()],
+    "provider_enabled": {provider.slug: True for provider in providers.all()},
+    "provider_config_dirs": {
+        provider.slug: provider.default_config_dir for provider in providers.all()
+    },
+    "claude_separate_config_per_agent": False,
 }
 
-PROVIDER_DISTRIBUTION_MODES = ("default", "even")
+PROVIDER_DISTRIBUTION_MODES = ("default", "even", "auto")
 
 
 def _load_json(value):
@@ -60,13 +65,20 @@ def _resolve_complexity_thinking_levels(saved: dict) -> dict[str, dict[str, str 
     return resolved
 
 
-def _provider_payload(model_settings: dict[str, list[str]]) -> list[dict]:
+def _provider_payload(
+    model_settings: dict[str, list[str]],
+    enabled_settings: dict[str, bool],
+    config_dirs: dict[str, str],
+) -> list[dict]:
     return [
         {
             "slug": provider.slug,
             "name": provider.display_name,
             "models": model_settings.get(provider.slug, list(provider.default_models)),
             "thinking_levels": list(provider.thinking_levels),
+            "enabled": enabled_settings.get(provider.slug, True),
+            "config_dir": config_dirs.get(provider.slug, provider.default_config_dir),
+            "default_config_dir": provider.default_config_dir,
         }
         for provider in providers.all()
     ]
@@ -74,6 +86,7 @@ def _provider_payload(model_settings: dict[str, list[str]]) -> list[dict]:
 
 async def read_global_settings() -> dict:
     rows = await GlobalSettings.all()
+    known_slugs = {provider.slug for provider in providers.all()}
     result = {
         "max_agents_per_project": DEFAULT_SETTINGS["max_agents_per_project"],
         "provider_models": dict(DEFAULT_SETTINGS["provider_models"]),
@@ -81,6 +94,9 @@ async def read_global_settings() -> dict:
         "enforce_default_provider": DEFAULT_SETTINGS["enforce_default_provider"],
         "provider_distribution": DEFAULT_SETTINGS["provider_distribution"],
         "distribution_providers": list(DEFAULT_SETTINGS["distribution_providers"]),
+        "provider_enabled": dict(DEFAULT_SETTINGS["provider_enabled"]),
+        "provider_config_dirs": dict(DEFAULT_SETTINGS["provider_config_dirs"]),
+        "claude_separate_config_per_agent": DEFAULT_SETTINGS["claude_separate_config_per_agent"],
     }
     saved_complexity_models: dict = {}
     saved_thinking_levels: dict = {}
@@ -108,7 +124,7 @@ async def read_global_settings() -> dict:
             except (TypeError, ValueError, json.JSONDecodeError):
                 pass
         elif key == "default_provider":
-            if row.value in {provider.slug for provider in providers.all()}:
+            if row.value in known_slugs:
                 result[key] = row.value
         elif key == "enforce_default_provider":
             result[key] = row.value.lower() == "true"
@@ -121,6 +137,30 @@ async def read_global_settings() -> dict:
                 result[key] = [
                     provider.slug for provider in providers.all() if provider.slug in stored
                 ]
+        elif key == "provider_enabled":
+            stored = _load_json(row.value)
+            if isinstance(stored, dict):
+                result[key] = {
+                    **result[key],
+                    **{
+                        slug: value
+                        for slug, value in stored.items()
+                        if slug in known_slugs and isinstance(value, bool)
+                    },
+                }
+        elif key == "provider_config_dirs":
+            stored = _load_json(row.value)
+            if isinstance(stored, dict):
+                result[key] = {
+                    **result[key],
+                    **{
+                        slug: value.strip() or DEFAULT_SETTINGS["provider_config_dirs"][slug]
+                        for slug, value in stored.items()
+                        if slug in known_slugs and isinstance(value, str)
+                    },
+                }
+        elif key == "claude_separate_config_per_agent":
+            result[key] = row.value.lower() == "true"
         elif key == "complexity_models":
             stored = _load_json(row.value)
             if isinstance(stored, dict):
@@ -129,7 +169,11 @@ async def read_global_settings() -> dict:
             stored = _load_json(row.value)
             if isinstance(stored, dict):
                 saved_thinking_levels = stored
-    result["providers"] = _provider_payload(result["provider_models"])
+    result["providers"] = _provider_payload(
+        result["provider_models"],
+        result["provider_enabled"],
+        result["provider_config_dirs"],
+    )
     result["complexity_models"] = _resolve_complexity_models(
         saved_complexity_models, result["provider_models"]
     )

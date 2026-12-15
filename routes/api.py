@@ -8,6 +8,9 @@ from app.application.api.engineering_manager.controllers import (
 )
 from app.application.api.github.controllers import webhook_controller as github_webhook_controller
 from app.application.api.settings.controllers import (
+    open_directory_controller as settings_open_directory_controller,
+)
+from app.application.api.settings.controllers import (
     summary_controller as settings_summary_controller,
 )
 from app.application.api.tasks.controllers import task_controller
@@ -27,6 +30,7 @@ router.patch("/api/engineering-manager", engineering_manager_controller.update)
 router.post("/api/engineering-manager/restart", engineering_manager_restart_controller.store)
 
 router.get("/api/settings/summary", settings_summary_controller.show)
+router.post("/api/settings/open-directory", settings_open_directory_controller.store)
 
 router.get("/api/workspaces", workspace_controller.index)
 router.post("/api/workspaces", workspace_controller.store)

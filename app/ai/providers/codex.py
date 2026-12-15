@@ -8,6 +8,9 @@ class CodexProvider(Provider):
     display_name = "Codex"
     default_models = ("gpt-5.6-luna", "gpt-5.6-terra", "gpt-5.6-sol")
     thinking_levels = ("none", "low", "medium", "high", "xhigh", "max")
+    default_config_dir = "~/.codex"
+    cli_binaries = ("codex",)
+    cli_label = "codex CLI"
 
     def build_command(self, command: ProviderCommand) -> str:
         # The update prompt blocks startup, and Enter on it runs a global npm install.

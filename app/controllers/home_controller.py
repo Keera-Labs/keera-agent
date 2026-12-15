@@ -3,6 +3,7 @@ from fastapi.responses import RedirectResponse
 from fastapi_startkit.inertia.inertia import Inertia
 
 from app.controllers.global_settings_controller import read_global_settings
+from app.infrastructure.ai.cli_status import attach_cli_status
 from app.models.Agent import Agent
 from app.models.Project import Project
 from app.models.Workspace import Workspace
@@ -45,7 +46,7 @@ async def _shared_props(**extra) -> dict:
     ]
 
     return {
-        "global_settings": await read_global_settings(),
+        "global_settings": attach_cli_status(await read_global_settings()),
         "workspaces": workspaces,
         "projects": projects,
         **extra,

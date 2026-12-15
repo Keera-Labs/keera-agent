@@ -10,5 +10,8 @@ class GlobalSettingsUpdateRequest(BaseModel):
     complexity_models: Any = None
     complexity_thinking_levels: Any = None
     enforce_default_provider: StrictBool | None = None
-    provider_distribution: Literal["default", "even"] | None = None
+    provider_distribution: Literal["default", "even", "auto"] | None = None
     distribution_providers: list[str] | None = None
+    provider_enabled: Any = None
+    provider_config_dirs: Any = None
+    claude_separate_config_per_agent: StrictBool | None = None

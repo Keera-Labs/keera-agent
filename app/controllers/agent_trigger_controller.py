@@ -18,7 +18,7 @@ from app.actions.relay_delivery import deliver_pending_relay_messages
 from app.actions.terminal_write_action import TerminalWriteAction
 from app.models.Agent import Agent
 from app.models.Project import Project
-from app.services.claude_config_dir import agent_config_dir
+from app.services.claude_config_dir import agent_config_dir, provider_config_env
 from app.services.gemini_cli import validate_gemini_cli
 from app.services.relay_identity import issue_agent_token
 from app.services.worktree_cleanup import cleanup_agent_worktree
@@ -323,7 +323,13 @@ async def _spawn_headless_agent(agent, project, cwd: str, initial_message: str) 
 
     terminal_manager: TerminalManager = app().make("terminal")
     config_dir = await agent_config_dir(agent, project)
-    env = agent_env(agent.id, config_dir, await issue_agent_token(agent.id))
+    extra_env = await provider_config_env(agent, project, resolved_claude_dir=config_dir)
+    env = agent_env(
+        agent.id,
+        config_dir,
+        await issue_agent_token(agent.id),
+        extra_env=extra_env,
+    )
 
     session_id = str(uuid.uuid4())
     # Registered before the session becomes visible (DB row, terminal), so a

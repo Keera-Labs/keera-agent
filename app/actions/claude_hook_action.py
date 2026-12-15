@@ -33,10 +33,17 @@ def hook_base_url() -> str:
 
 
 def agent_env(
-    agent_id: int, claude_config_dir: str | None = None, relay_token: str | None = None
+    agent_id: int,
+    claude_config_dir: str | None = None,
+    relay_token: str | None = None,
+    extra_env: dict[str, str] | None = None,
 ) -> dict:
-    """The environment for an agent's PTY, pointing Claude at the workspace's config dir if set."""
-    env = {**user_env(), **claude_env(claude_config_dir), AGENT_ID_ENV: str(agent_id)}
+    env = {
+        **user_env(),
+        **claude_env(claude_config_dir),
+        **(extra_env or {}),
+        AGENT_ID_ENV: str(agent_id),
+    }
     if relay_token:
         env[AGENT_TOKEN_ENV] = relay_token
     return env

@@ -8,6 +8,9 @@ class ClaudeProvider(Provider):
     display_name = "Claude"
     default_models = ("claude-opus-5", "claude-sonnet-5", "claude-fable-5")
     thinking_levels = ("low", "medium", "high", "xhigh", "max")
+    default_config_dir = "~/.claude"
+    cli_binaries = ("claude",)
+    cli_label = "Claude Code CLI"
 
     def build_command(self, command: ProviderCommand) -> str:
         parts = ["claude"]

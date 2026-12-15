@@ -1,9 +1,9 @@
 import type { Component } from 'vue'
+import AiModelsSection from './AiModelsSection.vue'
 import LegacyAgentsSection from './LegacyAgentsSection.vue'
 import LegacyEditorSection from './LegacyEditorSection.vue'
 import PluginsTab from './PluginsTab.vue'
 import ProjectCommandsSection from './ProjectCommandsSection.vue'
-import ProvidersTab from './ProvidersTab.vue'
 import SettingsPlaceholder from './SettingsPlaceholder.vue'
 
 export type SettingsScope = 'global' | 'project'
@@ -55,7 +55,7 @@ export const GLOBAL_SETTINGS_GROUPS: SettingsNavGroup[] = [
                 group: 'ai',
                 scope: 'global',
                 iconPath: SECTION_ICONS.models,
-                component: ProvidersTab,
+                component: AiModelsSection,
             },
             {
                 id: 'agents',

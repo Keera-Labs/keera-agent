@@ -1,21 +1,33 @@
-"""Per-workspace Claude Code config dir (CLAUDE_CONFIG_DIR), so one Keera can drive
-several Claude accounts. A workspace without one leaves Claude on its default."""
-
 import os
+from pathlib import Path
 
+from app.domain.settings.services.global_settings_service import (
+    DEFAULT_SETTINGS,
+    read_global_settings,
+)
 from app.models.Workspace import Workspace
 
 CONFIG_DIR_ENV = "CLAUDE_CONFIG_DIR"
+CODEX_HOME_ENV = "CODEX_HOME"
+GEMINI_CLI_HOME_ENV = "GEMINI_CLI_HOME"
+
+_CLAUDE_SHARED_ENTRIES = (
+    ".credentials.json",
+    "settings.json",
+    "CLAUDE.md",
+    "commands",
+    "skills",
+    "agents",
+    "keybindings.json",
+)
 
 
 def expand_config_dir(value: str | None) -> str | None:
-    """The stored setting (e.g. ``~/.claude-work``) as an absolute path, or None when unset."""
     value = (value or "").strip()
     return os.path.expanduser(value) if value else None
 
 
 def default_config_dir() -> str:
-    """The dir Claude uses when Keera sets no override: Keera's own env, else ~/.claude."""
     return os.path.expanduser(os.environ.get(CONFIG_DIR_ENV) or os.path.join("~", ".claude"))
 
 
@@ -23,8 +35,33 @@ def claude_env(config_dir: str | None) -> dict:
     return {CONFIG_DIR_ENV: config_dir} if config_dir else {}
 
 
+def _custom_global_config_dir(settings: dict, provider_slug: str) -> str | None:
+    configured = (settings.get("provider_config_dirs") or {}).get(provider_slug)
+    default_dir = DEFAULT_SETTINGS["provider_config_dirs"].get(provider_slug)
+    expanded = expand_config_dir(configured)
+    expanded_default = expand_config_dir(default_dir)
+    if not expanded or expanded == expanded_default:
+        return None
+    return expanded
+
+
+def ensure_per_agent_claude_config_dir(
+    agent_id: int, base_dir: str | None = None, storage: Path | None = None
+) -> str:
+    root = storage or Path(__file__).resolve().parents[2] / "storage" / "claude"
+    target_dir = root / f"agent-{agent_id}"
+    target_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+    source = Path(base_dir or default_config_dir())
+    if source.is_dir():
+        for name in _CLAUDE_SHARED_ENTRIES:
+            original = source / name
+            target = target_dir / name
+            if original.exists() and not target.exists() and not target.is_symlink():
+                target.symlink_to(original.resolve(), target_is_directory=original.is_dir())
+    return str(target_dir)
+
+
 async def project_config_dir(project) -> str | None:
-    """The workspace override for a project's Claude processes, or None to keep the default."""
     workspace_id = getattr(project, "workspace_id", None) if project else None
     if not workspace_id:
         return None
@@ -33,14 +70,39 @@ async def project_config_dir(project) -> str | None:
 
 
 async def agent_config_dir(agent, project) -> str | None:
-    # Codex has its own config home; CLAUDE_CONFIG_DIR only matters to claude agents.
     if getattr(agent, "provider", None) != "claude":
         return None
-    return await project_config_dir(project)
+    resolved = await project_config_dir(project)
+    settings = await read_global_settings()
+    if resolved is None:
+        resolved = _custom_global_config_dir(settings, "claude")
+    if settings.get("claude_separate_config_per_agent", False):
+        return ensure_per_agent_claude_config_dir(agent.id, base_dir=resolved)
+    return resolved
+
+
+async def provider_config_env(
+    agent, project, resolved_claude_dir: str | None = None
+) -> dict[str, str]:
+    provider = getattr(agent, "provider", None)
+    if provider == "claude":
+        config_dir = (
+            resolved_claude_dir
+            if resolved_claude_dir is not None
+            else await agent_config_dir(agent, project)
+        )
+        return claude_env(config_dir)
+    settings = await read_global_settings()
+    if provider == "codex":
+        custom = _custom_global_config_dir(settings, "codex")
+        return {CODEX_HOME_ENV: custom} if custom else {}
+    if provider == "gemini":
+        custom = _custom_global_config_dir(settings, "gemini")
+        return {GEMINI_CLI_HOME_ENV: custom} if custom else {}
+    return {}
 
 
 async def all_config_dirs() -> list[str]:
-    """The default dir plus every workspace override, each once."""
     dirs = [default_config_dir()]
     for workspace in await Workspace.where_not_null("claude_config_dir").get():
         expanded = expand_config_dir(workspace.claude_config_dir)

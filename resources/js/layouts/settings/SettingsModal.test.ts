@@ -13,6 +13,7 @@ import SettingsModal from './SettingsModal.vue'
 
 const httpGetMock = vi.fn()
 const httpPostMock = vi.fn()
+const httpPatchMock = vi.fn()
 
 const pageState = reactive({
     component: 'Home',
@@ -62,12 +63,14 @@ vi.mock('@inertiajs/vue3', () => ({
             ...initial,
             get: (url: string, opts?: unknown) => httpGetMock(url, opts),
             post: (url: string, opts?: unknown) => httpPostMock(url, { ...instance }, opts),
+            patch: (url: string, opts?: unknown) => httpPatchMock(url, { ...instance }, opts),
         }
         return instance
     },
 }))
 
 const stubs = {
+    AiModelsSection: { template: '<div data-testid="stub-providers" />' },
     ProvidersTab: { template: '<div data-testid="stub-providers" />' },
     TemplatesTab: { template: '<div data-testid="stub-templates" />' },
     DefaultPermissionsTab: { template: '<div data-testid="stub-permissions" />' },
@@ -192,11 +195,44 @@ beforeEach(() => {
     document.documentElement.style.removeProperty('--ui-scale')
     httpGetMock.mockReset()
     httpPostMock.mockReset()
+    httpPatchMock.mockReset()
     vi.mocked(router.visit).mockClear()
     vi.mocked(router.reload).mockClear()
     pageState.component = 'Home'
     pageState.url = '/'
+    httpPatchMock.mockImplementation((url: string, payload: Record<string, unknown>) => {
+        const { get: _g, post: _p, patch: _pa, ...body } = payload
+        if (url === '/api/settings/remote-control') {
+            calls.push({ method: 'PATCH', body })
+            if (remoteControl.status >= 400) {
+                return Promise.reject({ error: remoteControl.error ?? 'Save failed' })
+            }
+            remoteControl.enabled = Boolean(body.enabled)
+            return Promise.resolve({
+                data: { attributes: { enabled: remoteControl.enabled, path: '/custom/claude/.claude.json' } },
+            })
+        }
+        if (url === '/api/global-settings') {
+            calls.push({ method: 'PATCH', body })
+            if (globalPatch.status >= 400) {
+                return Promise.reject(globalPatch.body)
+            }
+            return Promise.resolve(globalPatch.body)
+        }
+        return Promise.resolve({})
+    })
     httpGetMock.mockImplementation((url: string) => {
+        if (url === '/api/settings/remote-control') {
+            if (remoteControl.status >= 400) {
+                return Promise.reject({ error: remoteControl.error ?? 'Load failed' })
+            }
+            return Promise.resolve({
+                data: { attributes: { enabled: remoteControl.enabled, path: '/custom/claude/.claude.json' } },
+            })
+        }
+        if (url === '/api/global-settings') {
+            return Promise.resolve(pageState.props.global_settings)
+        }
         if (url === '/api/settings/summary') {
             return Promise.resolve({
                 data: {
