@@ -1,6 +1,9 @@
 from typing import Any
 
-from app.domain.settings.constants.general_settings import GENERAL_SETTINGS_KEY
+from app.domain.settings.constants.general_settings import (
+    EXPORTABLE_SETTINGS_KEYS,
+    GENERAL_SETTINGS_KEY,
+)
 from app.domain.settings.repositories.general_settings_repository import (
     GeneralSettingsRepository,
     merge_general_settings,
@@ -20,6 +23,8 @@ class SettingsImportAction:
     async def handle(self) -> dict[str, Any]:
         imported_keys: list[str] = []
         for key, value in self.settings.items():
+            if key not in EXPORTABLE_SETTINGS_KEYS:
+                continue
             if key == GENERAL_SETTINGS_KEY and isinstance(value, dict):
                 value = merge_general_settings(value)
             await write_global_setting(key, value)

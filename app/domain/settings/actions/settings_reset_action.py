@@ -1,5 +1,6 @@
 from typing import Any
 
+from app.domain.settings.constants.general_settings import GENERAL_SETTINGS_KEY
 from app.domain.settings.repositories.general_settings_repository import (
     GeneralSettingsRepository,
 )
@@ -15,7 +16,5 @@ class SettingsResetAction:
         return SettingsResetAction()
 
     async def handle(self) -> dict[str, Any]:
-        rows = await GlobalSettings.all()
-        for row in rows:
-            await GlobalSettings.where("key", row.key).delete()
+        await GlobalSettings.where("key", GENERAL_SETTINGS_KEY).delete()
         return {"general": await self.repository.current()}

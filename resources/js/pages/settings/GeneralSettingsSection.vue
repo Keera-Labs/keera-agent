@@ -210,7 +210,7 @@ async function handleConfirmReset() {
         const defaults = await resetSettings()
         syncFromServer(defaults)
         confirmingReset.value = false
-        dataNotice.value = 'All settings reset to defaults.'
+        dataNotice.value = 'General settings reset to defaults.'
     } catch (err) {
         dataError.value = err instanceof Error ? err.message : 'Could not reset settings.'
     }
@@ -603,12 +603,12 @@ onBeforeUnmount(() => {
                     <span class="flex-1 min-w-0 flex flex-col gap-[3px]">
                         <span class="text-[13.5px] font-semibold text-[#1F1F1E]">Reset</span>
                         <span class="text-[12.5px] text-[#6B6A66]">
-                            Put every setting back to its default.
+                            Put general settings back to their defaults.
                         </span>
                     </span>
                     <div class="shrink-0 flex items-center gap-2">
                         <template v-if="confirmingReset">
-                            <span class="text-[12px] text-[#8A4A0A]">Reset all settings?</span>
+                            <span class="text-[12px] text-[#8A4A0A]">Reset general settings?</span>
                             <button
                                 type="button"
                                 data-testid="general-reset-cancel"

@@ -2,6 +2,7 @@ from importlib.metadata import PackageNotFoundError, version
 from typing import Any
 
 GENERAL_SETTINGS_KEY = "general"
+EXPORTABLE_SETTINGS_KEYS: frozenset[str] = frozenset({GENERAL_SETTINGS_KEY})
 
 ON_LAUNCH_OPTIONS = ("last_workspace", "tasks", "inbox")
 ON_AGENT_QUESTION_OPTIONS = ("wait", "continue_30m")

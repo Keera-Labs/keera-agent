@@ -21,8 +21,11 @@ class GeneralSettingsUpdateAction:
         current = await self.repository.stored_general()
         candidate = dict(current)
         for key, value in self.updates.items():
+            if value is None:
+                continue
             if key == "notify_on" and isinstance(value, dict):
-                candidate["notify_on"] = {**current["notify_on"], **value}
+                nested = {k: v for k, v in value.items() if v is not None}
+                candidate["notify_on"] = {**current["notify_on"], **nested}
             else:
                 candidate[key] = value
         merged = merge_general_settings(candidate)

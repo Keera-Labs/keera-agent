@@ -5,6 +5,7 @@ from typing import Any
 from app.domain.settings.constants.general_settings import (
     DEFAULT_GENERAL_SETTINGS,
     DEFAULT_NOTIFY_ON,
+    EXPORTABLE_SETTINGS_KEYS,
     GENERAL_SETTINGS_KEY,
     IDLE_STOP_OPTIONS,
     NOTIFY_EVENT_KEYS,
@@ -73,12 +74,14 @@ class GeneralSettingsRepository:
         return {**settings, "app_version": app_version()}
 
     async def export_all(self) -> dict[str, Any]:
-        rows = await GlobalSettings.all()
         settings: dict[str, Any] = {}
-        for row in rows:
-            settings[row.key] = _parse_stored_value(row.value)
-        if GENERAL_SETTINGS_KEY not in settings:
-            settings[GENERAL_SETTINGS_KEY] = await self.stored_general()
+        for key in sorted(EXPORTABLE_SETTINGS_KEYS):
+            if key == GENERAL_SETTINGS_KEY:
+                settings[key] = await self.stored_general()
+            else:
+                row = await GlobalSettings.where("key", key).first()
+                if row:
+                    settings[key] = _parse_stored_value(row.value)
         return {
             "version": 1,
             "exported_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),

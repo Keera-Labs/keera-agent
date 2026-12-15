@@ -186,14 +186,15 @@ async def update(request: Request, project_id: int):
             if is_inertia:
                 return _inertia_error(request, {"_": "Path is required"}, 422)
             return JSONResponse({"error": "Path is required"}, status_code=422)
-        expanded = os.path.expanduser(new_path)
-        if not os.path.isdir(expanded):
-            if is_inertia:
-                return _inertia_error(request, {"_": "Directory does not exist"}, 422)
-            return JSONResponse({"error": "Directory does not exist"}, status_code=422)
-        project.path = new_path
-        ClaudeHookAction.prepare(expanded).execute()
-        path_changed = True
+        if new_path != project.path:
+            expanded = os.path.expanduser(new_path)
+            if not os.path.isdir(expanded):
+                if is_inertia:
+                    return _inertia_error(request, {"_": "Directory does not exist"}, 422)
+                return JSONResponse({"error": "Directory does not exist"}, status_code=422)
+            project.path = new_path
+            ClaudeHookAction.prepare(expanded).execute()
+            path_changed = True
 
     await project.save()
     await broadcast_sidebar_changed(SidebarScope.PROJECTS, project.id)

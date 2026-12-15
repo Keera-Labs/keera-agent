@@ -247,13 +247,16 @@ async function saveChanges() {
     saveError.value = ''
     try {
         if (projectFieldsDirty.value) {
+            const trimmedPath = draft.path.trim()
             const payload: ProjectPatchPayload = {
                 name: draft.name.trim(),
                 workspace_id: draft.workspace_id,
                 color: draft.colorTouched ? draft.color : props.project.color ?? null,
-                path: draft.path.trim(),
                 base_branch: draft.base_branch === null ? null : draft.base_branch.trim() || null,
                 worktrees_dir: draft.worktrees_dir.trim() || DEFAULT_WORKTREES_DIR,
+            }
+            if (trimmedPath !== props.project.path) {
+                payload.path = trimmedPath
             }
             const patchHttp = useHttp<ProjectPatchPayload, Project>(payload)
             const updated = await patchHttp.patch(`/api/projects/${props.project.id}`)

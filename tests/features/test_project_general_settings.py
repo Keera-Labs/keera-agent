@@ -83,3 +83,33 @@ class TestProjectGeneralSettings(TestCase, DatabaseTransaction):
 
         duplicate_name = await self.patch(f"/api/projects/{first.id}", json={"name": second.name})
         duplicate_name.assert_status(409)
+
+    async def test_patch_skips_path_checks_when_path_is_unchanged(self):
+        missing_path = "/nonexistent/keera/project/path"
+        project = await ProjectFactory.new().create(
+            path=missing_path,
+            system_prompt=None,
+            task_rules="",
+            permissions_allow="[]",
+            permissions_deny="[]",
+        )
+
+        same_path_res = await self.patch(
+            f"/api/projects/{project.id}",
+            json={
+                "name": "Renamed Without Touching Path",
+                "path": missing_path,
+                "color": "#0B6E63",
+            },
+        )
+        same_path_res.assert_ok()
+        updated = same_path_res.json()
+        self.assertEqual(updated["name"], "Renamed Without Touching Path")
+        self.assertEqual(updated["path"], missing_path)
+        self.assertEqual(updated["color"], "#0B6E63")
+
+        changed_missing_res = await self.patch(
+            f"/api/projects/{project.id}",
+            json={"path": "/nonexistent/keera/other/path"},
+        )
+        changed_missing_res.assert_status(422)

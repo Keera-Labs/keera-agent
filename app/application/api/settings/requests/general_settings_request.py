@@ -2,6 +2,11 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.domain.settings.constants.general_settings import (
+    EXPORTABLE_SETTINGS_KEYS,
+    GENERAL_SETTINGS_KEY,
+)
+
 
 class NotifyOnUpdateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -10,6 +15,13 @@ class NotifyOnUpdateRequest(BaseModel):
     task_done: bool | None = None
     task_failed: bool | None = None
     pr_ready: bool | None = None
+
+    @field_validator("*", mode="before")
+    @classmethod
+    def reject_null(cls, value: Any) -> Any:
+        if value is None:
+            raise ValueError("Value must not be null")
+        return value
 
 
 class GeneralSettingsUpdateRequest(BaseModel):
@@ -25,6 +37,13 @@ class GeneralSettingsUpdateRequest(BaseModel):
     projects_folder: str | None = None
     default_base_branch: str | None = None
     auto_clean_worktrees: bool | None = None
+
+    @field_validator("*", mode="before")
+    @classmethod
+    def reject_null(cls, value: Any) -> Any:
+        if value is None:
+            raise ValueError("Value must not be null")
+        return value
 
     @field_validator("projects_folder", "default_base_branch")
     @classmethod
@@ -45,11 +64,15 @@ class SettingsImportRequest(BaseModel):
     def validate_settings(cls, value: dict[str, Any]) -> dict[str, Any]:
         if not value:
             raise ValueError("settings must not be empty")
-        for key in value:
-            if not isinstance(key, str) or not key.strip():
-                raise ValueError("settings keys must be non-empty strings")
-        if "general" in value:
-            general_val = value["general"]
+        disallowed_keys = sorted(
+            str(key)
+            for key in value
+            if not isinstance(key, str) or key not in EXPORTABLE_SETTINGS_KEYS
+        )
+        if disallowed_keys:
+            raise ValueError(f"Unsupported settings keys: {', '.join(disallowed_keys)}")
+        if GENERAL_SETTINGS_KEY in value:
+            general_val = value[GENERAL_SETTINGS_KEY]
             if not isinstance(general_val, dict):
                 raise ValueError("general settings must be an object")
             GeneralSettingsUpdateRequest.model_validate(general_val)

@@ -1,6 +1,10 @@
 from fastapi_startkit.masoniteorm.testing import DatabaseTransaction
 
-from app.domain.settings.constants.general_settings import DEFAULT_GENERAL_SETTINGS
+from app.domain.settings.constants.general_settings import (
+    DEFAULT_GENERAL_SETTINGS,
+    EXPORTABLE_SETTINGS_KEYS,
+)
+from app.domain.settings.services.global_settings_service import write_global_setting
 from app.models.GlobalSettings import GlobalSettings
 from tests.test_case import TestCase
 
@@ -119,3 +123,82 @@ class TestGeneralSettingsController(TestCase, DatabaseTransaction):
             json={"settings": {"general": {"on_launch": "invalid"}}},
         )
         invalid_res.assert_status(422)
+
+    async def test_update_rejects_explicit_null_values(self):
+        seed = await self.patch(
+            "/api/settings/general",
+            json={"on_launch": "inbox", "notify_on": {"pr_ready": True}},
+        )
+        seed.assert_ok()
+
+        null_field = await self.patch("/api/settings/general", json={"on_launch": None})
+        null_field.assert_status(422)
+
+        null_notify = await self.patch("/api/settings/general", json={"notify_on": None})
+        null_notify.assert_status(422)
+
+        null_nested = await self.patch(
+            "/api/settings/general",
+            json={"notify_on": {"pr_ready": None}},
+        )
+        null_nested.assert_status(422)
+
+        current = (await self.get("/api/settings/general")).json()["data"]
+        self.assertEqual(current["on_launch"], "inbox")
+        self.assertTrue(current["notify_on"]["pr_ready"])
+
+    async def test_import_rejects_disallowed_keys_and_preserves_unrelated_rows(self):
+        await write_global_setting("default_provider", "claude")
+
+        unrelated_res = await self.post(
+            "/api/settings/import",
+            json={
+                "settings": {
+                    "general": {"on_launch": "tasks"},
+                    "default_provider": "codex",
+                }
+            },
+        )
+        unrelated_res.assert_status(422)
+
+        unknown_res = await self.post(
+            "/api/settings/import",
+            json={"settings": {"unknown_section": {"foo": "bar"}}},
+        )
+        unknown_res.assert_status(422)
+
+        provider_row = await GlobalSettings.where("key", "default_provider").first()
+        self.assertIsNotNone(provider_row)
+        self.assertEqual(provider_row.value, "claude")
+        self.assertIsNone(await GlobalSettings.where("key", "unknown_section").first())
+
+    async def test_export_scopes_to_allowlisted_keys(self):
+        await write_global_setting("default_provider", "claude")
+        await write_global_setting("appearance", {"theme": "dark"})
+
+        export_res = await self.get("/api/settings/export")
+        export_res.assert_ok()
+        exported_settings = export_res.json()["data"]["settings"]
+        self.assertEqual(set(exported_settings.keys()), set(EXPORTABLE_SETTINGS_KEYS))
+        self.assertNotIn("default_provider", exported_settings)
+        self.assertNotIn("appearance", exported_settings)
+
+    async def test_reset_only_clears_general_settings_and_preserves_unrelated_rows(self):
+        await write_global_setting("default_provider", "claude")
+        await write_global_setting("appearance", {"theme": "dark"})
+        patch_res = await self.patch("/api/settings/general", json={"on_launch": "tasks"})
+        patch_res.assert_ok()
+
+        reset_res = await self.post("/api/settings/reset", json={})
+        reset_res.assert_ok()
+        self.assertEqual(
+            reset_res.json()["data"]["general"]["on_launch"],
+            DEFAULT_GENERAL_SETTINGS["on_launch"],
+        )
+
+        provider_row = await GlobalSettings.where("key", "default_provider").first()
+        appearance_row = await GlobalSettings.where("key", "appearance").first()
+        self.assertIsNotNone(provider_row)
+        self.assertEqual(provider_row.value, "claude")
+        self.assertIsNotNone(appearance_row)
+        self.assertEqual(appearance_row.value, '{"theme": "dark"}')

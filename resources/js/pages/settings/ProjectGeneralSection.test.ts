@@ -193,6 +193,7 @@ describe('ProjectGeneralSection', () => {
                 worktrees_dir: '.worktrees',
             }),
         )
+        expect(httpPatchMock.mock.calls[0][1]).not.toHaveProperty('path')
         expect(httpPutMock).toHaveBeenCalledWith(
             '/api/projects/7/worktree-files',
             expect.objectContaining({
@@ -223,5 +224,31 @@ describe('ProjectGeneralSection', () => {
             expect.objectContaining({ name: 'Client' }),
         )
         expect(wrapper.find('[data-testid="project-general-new-workspace"]').exists()).toBe(false)
+    })
+
+    it('includes path in PATCH payload only when path is edited', async () => {
+        const project = makeProject()
+        httpPatchMock.mockResolvedValue({
+            ...project,
+            path: '~/code/keera/keera-agent-renamed',
+        })
+
+        const wrapper = mountSection(project)
+        await flushPromises()
+
+        await wrapper
+            .get('[data-testid="project-general-path"]')
+            .setValue('~/code/keera/keera-agent-renamed')
+
+        const formStore = useSettingsFormStore()
+        await formStore.saveAll()
+        await flushPromises()
+
+        expect(httpPatchMock).toHaveBeenCalledWith(
+            '/api/projects/7',
+            expect.objectContaining({
+                path: '~/code/keera/keera-agent-renamed',
+            }),
+        )
     })
 })
