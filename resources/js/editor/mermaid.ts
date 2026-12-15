@@ -1,4 +1,5 @@
 import createDOMPurify, { type DOMPurify } from 'dompurify'
+import { prepareMermaidSource } from './mermaidSource'
 
 export type MermaidTheme = 'light' | 'dark'
 
@@ -9,6 +10,40 @@ export type MermaidRenderResult =
 interface MermaidApi {
     initialize: (config: Record<string, unknown>) => void
     render: (id: string, text: string) => Promise<{ svg: string }>
+}
+
+const LOCKED_CONFIG_KEYS = [
+    'secure',
+    'securityLevel',
+    'startOnLoad',
+    'maxTextSize',
+    'maxEdges',
+    'suppressErrorRendering',
+    'themeCSS',
+    'themeVariables',
+    'fontFamily',
+    'altFontFamily',
+    'htmlLabels',
+    'dompurifyConfig',
+    'flowchart',
+    'sequence',
+    'class',
+    'gantt',
+    'er',
+    'state',
+    'architecture',
+    'layout',
+    'look',
+    'theme',
+    'logLevel',
+    'deterministicIds',
+    'deterministicIDSeed',
+    'arrowMarkerAbsolute',
+]
+
+const MERMAID_LABEL_SANITIZER_CONFIG = {
+    FORBID_TAGS: ['img', 'image', 'style', 'link', 'script', 'iframe', 'object', 'embed', 'video', 'audio', 'source', 'use', 'feImage', 'base', 'meta'],
+    FORBID_ATTR: ['src', 'srcset', 'href', 'xlink:href', 'style', 'background', 'poster'],
 }
 
 const MAX_CACHE_ENTRIES = 200
@@ -91,7 +126,15 @@ export function mountSanitizedSvg(container: HTMLElement, svg: string): void {
         container.replaceChildren()
         return
     }
+    applyNaturalSize(svgElement)
     container.replaceChildren(document.importNode(svgElement, true))
+}
+
+function applyNaturalSize(svgElement: SVGElement): void {
+    const viewBoxWidth = Number(svgElement.getAttribute('viewBox')?.trim().split(/[\s,]+/)[2])
+    if (!Number.isFinite(viewBoxWidth) || viewBoxWidth <= 0) return
+    svgElement.setAttribute('width', String(Math.ceil(viewBoxWidth)))
+    svgElement.style.maxWidth = 'none'
 }
 
 function formatError(err: unknown): string {
@@ -119,6 +162,13 @@ export function renderMermaidDiagram(source: string, theme: MermaidTheme): Promi
         const again = getCachedMermaid(trimmed, theme)
         if (again) return again
 
+        const prepared = prepareMermaidSource(trimmed)
+        if (!prepared.ok) {
+            const rejected: MermaidRenderResult = { ok: false, error: prepared.error }
+            setCachedMermaid(trimmed, theme, rejected)
+            return rejected
+        }
+
         const id = `keera-mermaid-${++renderSequence}`
         try {
             const mermaid = await loadMermaid()
@@ -127,8 +177,10 @@ export function renderMermaidDiagram(source: string, theme: MermaidTheme): Promi
                 securityLevel: 'strict',
                 theme: theme === 'dark' ? 'dark' : 'default',
                 suppressErrorRendering: true,
+                secure: LOCKED_CONFIG_KEYS,
+                dompurifyConfig: MERMAID_LABEL_SANITIZER_CONFIG,
             })
-            const { svg } = await mermaid.render(id, trimmed)
+            const { svg } = await mermaid.render(id, prepared.text)
             const sanitized = sanitizeMermaidSvg(svg)
             const result: MermaidRenderResult = sanitized
                 ? { ok: true, svg: sanitized }

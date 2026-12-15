@@ -79,6 +79,15 @@ describe('mermaid renderer', () => {
         expect(host.textContent).toContain('Safe Label')
     })
 
+    it('mounts wide diagrams at their natural viewBox width instead of shrinking them', () => {
+        const host = document.createElement('div')
+        mountSanitizedSvg(host, '<svg viewBox="0 0 2400.4 300" width="100%" style="max-width: 2400px"><g/></svg>')
+
+        const svg = host.querySelector('svg')
+        expect(svg?.getAttribute('width')).toBe('2401')
+        expect(svg?.style.maxWidth).toBe('none')
+    })
+
     it('returns an error result and cleans up stray elements on syntax errors', async () => {
         mermaidMock.render.mockImplementation(async (id: string) => {
             const stray = document.createElement('div')

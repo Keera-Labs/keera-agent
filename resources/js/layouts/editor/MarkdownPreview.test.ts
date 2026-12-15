@@ -113,15 +113,27 @@ describe('MarkdownPreview mermaid support', () => {
         expect(wrapper.find('[data-testid="mermaid-diagram"]').exists()).toBe(false)
     })
 
-    it('shows the original source and a readable error when diagram syntax is invalid', async () => {
+    it('refuses diagrams that carry script markup and shows the source as inert text', async () => {
         const source = '```mermaid\nINVALID <script>alert(1)</script>\n```'
+        const wrapper = mount(MarkdownPreview, { props: { source }, global: { plugins: [pinia] } })
+        await flushPromises()
+        await nextTick()
+
+        expect(wrapper.find('[data-testid="mermaid-error"]').text()).toContain('unsafe markup')
+        const fallback = wrapper.find('[data-testid="mermaid-error-fallback"]')
+        expect(fallback.find('pre code').text()).toContain('INVALID <script>alert(1)</script>')
+        expect(fallback.find('script').exists()).toBe(false)
+    })
+
+    it('shows the original source and a readable error when diagram syntax is invalid', async () => {
+        const source = '```mermaid\nINVALID & syntax\n```'
         const wrapper = mount(MarkdownPreview, { props: { source }, global: { plugins: [pinia] } })
         await flushPromises()
         await nextTick()
 
         expect(wrapper.find('[data-testid="mermaid-error"]').text()).toContain('Syntax error in text')
         const fallback = wrapper.find('[data-testid="mermaid-error-fallback"]')
-        expect(fallback.find('pre code').text()).toContain('INVALID <script>alert(1)</script>')
+        expect(fallback.find('pre code').text()).toContain('INVALID & syntax')
         expect(fallback.find('script').exists()).toBe(false)
     })
 

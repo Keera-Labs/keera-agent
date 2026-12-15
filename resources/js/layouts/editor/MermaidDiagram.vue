@@ -341,7 +341,7 @@ onBeforeUnmount(() => {
 
 .mermaid-canvas {
     display: flex;
-    justify-content: center;
+    justify-content: safe center;
     min-width: 0;
 }
 
@@ -350,8 +350,9 @@ onBeforeUnmount(() => {
 }
 
 .mermaid-canvas :deep(svg) {
-    max-width: 100%;
+    max-width: none;
     height: auto;
+    flex: 0 0 auto;
     display: block;
 }
 
@@ -440,7 +441,7 @@ onBeforeUnmount(() => {
 
 .mermaid-lightbox-svg {
     display: flex;
-    justify-content: center;
+    justify-content: safe center;
     min-width: max-content;
 }
 
