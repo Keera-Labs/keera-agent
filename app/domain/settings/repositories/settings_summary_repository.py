@@ -32,9 +32,7 @@ def _general_override_count(project: Project) -> int:
 class SettingsSummaryRepository:
     async def project_override_counts(self) -> list[dict]:
         projects = await Project.order_by("id", "asc").get()
-        templates = await AgentTemplate.where_raw(
-            '"agent_templates"."project_id" IS NOT NULL'
-        ).get()
+        templates = await AgentTemplate.where_not_null("project_id").get()
 
         template_counts: dict[int, int] = {}
         for template in templates:

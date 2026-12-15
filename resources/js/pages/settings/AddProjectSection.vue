@@ -143,6 +143,51 @@ function onNameInput(event: Event) {
     name.value = (event.target as HTMLInputElement).value
 }
 
+interface ServerErrorPayload {
+    error?: string
+    expanded?: string
+}
+
+function parseErrorObject(source: unknown): ServerErrorPayload | null {
+    if (!source) return null
+    if (typeof source === 'string') {
+        try {
+            return parseErrorObject(JSON.parse(source))
+        } catch {
+            return null
+        }
+    }
+    if (typeof source !== 'object') return null
+    const record = source as Record<string, unknown>
+    const errorCode = typeof record.error === 'string' && record.error.trim() ? record.error : undefined
+    const expandedPath = typeof record.expanded === 'string' && record.expanded.trim() ? record.expanded : undefined
+    if (errorCode || expandedPath) {
+        return { error: errorCode, expanded: expandedPath }
+    }
+    if (record.errors && typeof record.errors === 'object') {
+        return parseErrorObject(record.errors)
+    }
+    return null
+}
+
+function extractServerError(err: unknown): ServerErrorPayload | null {
+    const direct = parseErrorObject(err)
+    if (direct) return direct
+    if (!err || typeof err !== 'object') return null
+    const response = (err as Record<string, unknown>).response as Record<string, unknown> | undefined
+    return parseErrorObject(response?.data)
+}
+
+function applySubmitError(payload: ServerErrorPayload | null, createDir: boolean, fallbackPath: string) {
+    if (payload?.error === 'path_not_found' && !createDir) {
+        confirmCreateDir.value = payload.expanded ?? fallbackPath
+        error.value = ''
+        return
+    }
+    confirmCreateDir.value = null
+    error.value = payload?.error ?? 'Could not add project.'
+}
+
 async function submit(createDir = false) {
     const trimmedName = name.value.trim()
     const trimmedPath = folder.value.trim()
@@ -164,15 +209,7 @@ async function submit(createDir = false) {
     try {
         const created = await createHttp.post('/api/projects', {
             onError: errors => {
-                const record = errors as Record<string, unknown>
-                if (record.error === 'path_not_found' && !createDir) {
-                    confirmCreateDir.value = String(record.expanded ?? trimmedPath)
-                    return
-                }
-                const message = typeof record.error === 'string'
-                    ? record.error
-                    : 'Could not add project.'
-                error.value = message
+                applySubmitError(extractServerError(errors), createDir, trimmedPath)
             },
         })
         if (!created) return
@@ -182,7 +219,10 @@ async function submit(createDir = false) {
         queryCache.invalidateQueries({ key: SETTINGS_SUMMARY_QUERY_KEY })
         emit('created', created)
     } catch (err) {
-        if (!confirmCreateDir.value && !error.value) {
+        const payload = extractServerError(err)
+        if (payload) {
+            applySubmitError(payload, createDir, trimmedPath)
+        } else if (!confirmCreateDir.value && !error.value) {
             error.value = err instanceof Error ? err.message : 'Could not add project.'
         }
     } finally {

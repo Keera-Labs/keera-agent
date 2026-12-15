@@ -1,5 +1,7 @@
-import subprocess
 from dataclasses import dataclass
+from pathlib import Path
+
+from app.services.process import CommandError, run_command
 
 
 @dataclass(frozen=True)
@@ -9,20 +11,14 @@ class GitProbeResult:
     remote: str | None
 
 
-def _run_git(path: str, args: list[str]) -> str | None:
+async def _run_git(path: str, args: list[str]) -> str | None:
     try:
-        result = subprocess.run(
-            ["git", "-C", path, *args],
-            capture_output=True,
-            text=True,
-            timeout=2,
-            check=False,
-        )
-    except (OSError, subprocess.SubprocessError):
+        result = await run_command(["git", *args], Path(path), timeout=2)
+    except CommandError:
         return None
-    if result.returncode != 0:
+    if not result.ok:
         return None
-    output = result.stdout.strip()
+    output = result.text.strip()
     return output or None
 
 
@@ -41,12 +37,12 @@ def _format_remote(url: str | None) -> str | None:
     return cleaned
 
 
-def probe_git_directory(path: str) -> GitProbeResult:
-    inside = _run_git(path, ["rev-parse", "--is-inside-work-tree"])
+async def probe_git_directory(path: str) -> GitProbeResult:
+    inside = await _run_git(path, ["rev-parse", "--is-inside-work-tree"])
     if inside != "true":
         return GitProbeResult(is_git=False, branch=None, remote=None)
-    branch = _run_git(path, ["symbolic-ref", "--short", "HEAD"]) or _run_git(
+    branch = await _run_git(path, ["symbolic-ref", "--short", "HEAD"]) or await _run_git(
         path, ["rev-parse", "--abbrev-ref", "HEAD"]
     )
-    remote = _format_remote(_run_git(path, ["remote", "get-url", "origin"]))
+    remote = _format_remote(await _run_git(path, ["remote", "get-url", "origin"]))
     return GitProbeResult(is_git=True, branch=branch, remote=remote)

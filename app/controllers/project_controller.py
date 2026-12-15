@@ -85,7 +85,7 @@ async def validate_path(request: Request):
                 "remote": None,
             }
         )
-    git_info = probe_git_directory(expanded)
+    git_info = await probe_git_directory(expanded)
     return JSONResponse(
         {
             "exists": True,
@@ -240,7 +240,13 @@ async def store(request: Request):
     if not name or not path:
         if is_inertia:
             return _inertia_error(request, {"_": "name and path are required"}, 422)
-        return JSONResponse({"error": "name and path are required"}, status_code=422)
+        return JSONResponse(
+            {
+                "error": "name and path are required",
+                "errors": {"error": "name and path are required"},
+            },
+            status_code=422,
+        )
 
     existing = await Project.where("name", name).first()
     if existing:
@@ -254,7 +260,12 @@ async def store(request: Request):
             if is_inertia:
                 return _inertia_error(request, {"path_not_found": expanded_path}, 422)
             return JSONResponse(
-                {"error": "path_not_found", "expanded": expanded_path}, status_code=422
+                {
+                    "error": "path_not_found",
+                    "expanded": expanded_path,
+                    "errors": {"error": "path_not_found", "expanded": expanded_path},
+                },
+                status_code=422,
             )
         os.makedirs(expanded_path, exist_ok=True)
 
