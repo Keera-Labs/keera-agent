@@ -131,8 +131,11 @@ function buildDraft(settings: GlobalSettings, providersList: AIProvider[]): Mode
         )
     }
 
+    const defaultProvider = settings.default_provider ?? providersList[0]?.slug ?? 'codex'
+    providerEnabled[defaultProvider] = true
+
     return {
-        defaultProvider: settings.default_provider ?? providersList[0]?.slug ?? 'codex',
+        defaultProvider,
         enforceDefaultProvider: settings.enforce_default_provider ?? false,
         providerDistribution: settings.provider_distribution ?? 'default',
         maxAgents: settings.max_agents_per_project ?? 10,
@@ -683,7 +686,7 @@ onBeforeUnmount(() => {
                                 'shrink-0 w-[38px] h-[22px] p-0 border-0 rounded-[11px] relative transition-colors',
                                 isProviderEnabled(provider.slug) ? 'bg-[#1F1F1E]' : 'bg-[#D6D4CE]',
                                 draft.defaultProvider === provider.slug
-                                    ? 'opacity-50 cursor-default'
+                                    ? 'cursor-not-allowed'
                                     : 'cursor-pointer',
                             ]"
                             @click="toggleProviderEnabled(provider.slug)"

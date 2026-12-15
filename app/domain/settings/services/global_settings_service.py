@@ -169,6 +169,7 @@ async def read_global_settings() -> dict:
             stored = _load_json(row.value)
             if isinstance(stored, dict):
                 saved_thinking_levels = stored
+    result["provider_enabled"][result["default_provider"]] = True
     result["providers"] = _provider_payload(
         result["provider_models"],
         result["provider_enabled"],

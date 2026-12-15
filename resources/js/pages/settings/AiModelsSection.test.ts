@@ -253,4 +253,16 @@ describe('AiModelsSection', () => {
             hard: 'low',
         })
     })
+
+    it('keeps the default provider enabled with a solid ON toggle even if stale data marks it disabled', async () => {
+        globalSettings.default_provider = 'codex'
+        globalSettings.provider_enabled = { codex: false, claude: true, gemini: true }
+        const { wrapper } = await mountSection()
+
+        const codexSwitch = wrapper.get('[data-testid="provider-enabled-codex"]')
+        expect(codexSwitch.attributes('aria-checked')).toBe('true')
+        expect(codexSwitch.attributes('disabled')).toBeDefined()
+        expect(codexSwitch.classes()).toContain('bg-[#1F1F1E]')
+        expect(codexSwitch.classes()).not.toContain('opacity-50')
+    })
 })

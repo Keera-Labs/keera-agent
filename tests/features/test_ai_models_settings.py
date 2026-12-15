@@ -99,6 +99,46 @@ class TestAiModelsGlobalSettings(TestCase):
         self.assertEqual(response.status_code, 422)
         self.assertIn("Default provider", response.json()["error"])
 
+    async def test_patch_rejects_disabling_current_default_provider_alone(self):
+        response = await self.client.patch(
+            URL,
+            json={"provider_enabled": {"codex": False}},
+        )
+
+        self.assertEqual(response.status_code, 422)
+        self.assertIn("Default provider 'codex' must be enabled", response.json()["error"])
+
+    async def test_patch_rejects_switching_default_provider_to_disabled_provider(self):
+        disable_resp = await self.client.patch(
+            URL,
+            json={"provider_enabled": {"gemini": False}},
+        )
+        self.assertEqual(disable_resp.status_code, 200)
+
+        switch_resp = await self.client.patch(URL, json={"default_provider": "gemini"})
+        self.assertEqual(switch_resp.status_code, 422)
+        self.assertIn("Default provider 'gemini' must be enabled", switch_resp.json()["error"])
+
+        enable_and_switch = await self.client.patch(
+            URL,
+            json={"default_provider": "gemini", "provider_enabled": {"gemini": True}},
+        )
+        self.assertEqual(enable_and_switch.status_code, 200)
+        self.assertEqual(enable_and_switch.json()["default_provider"], "gemini")
+        self.assertTrue(enable_and_switch.json()["provider_enabled"]["gemini"])
+
+    async def test_read_global_settings_always_enables_default_provider(self):
+        await write_global_setting("default_provider", "claude")
+        await write_global_setting(
+            "provider_enabled", {"codex": True, "claude": False, "gemini": True}
+        )
+
+        data = (await self.get(URL)).json()
+        self.assertEqual(data["default_provider"], "claude")
+        self.assertTrue(data["provider_enabled"]["claude"])
+        claude_entry = next(p for p in data["providers"] if p["slug"] == "claude")
+        self.assertTrue(claude_entry["enabled"])
+
     async def test_patch_rejects_disabling_all_providers(self):
         response = await self.client.patch(
             URL,
