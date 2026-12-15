@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installPinia } from '@/pages/agents/testing'
 import { gitKeys, type GitDiff } from '@/queries/gitQuery'
 import { useDiffStore, type DiffTabOptions } from '@/stores/diffStore'
-import { useEditorSettingsStore } from '@/stores/editorSettingsStore'
+import { DEFAULT_EDITOR_SETTINGS, useEditorSettingsStore } from '@/stores/editorSettingsStore'
 import { useProjectStore } from '@/stores/projectStore'
 import type { Project } from '@/types/type'
 import DiffPane from './DiffPane.vue'
@@ -44,7 +44,8 @@ const monaco = vi.hoisted(() => {
         getModifiedEditor: () => sides.modified,
     }
     const createDiffEditor = vi.fn((_host: HTMLElement, _options: Record<string, unknown>) => editor)
-    return { models, editor, sides, createDiffEditor }
+    const setTheme = vi.fn()
+    return { models, editor, sides, createDiffEditor, setTheme }
 })
 
 vi.mock('@/editor/monaco', () => ({
@@ -56,6 +57,7 @@ vi.mock('@/editor/monaco', () => ({
             MouseTargetType: { GUTTER_LINE_NUMBERS: 3, GUTTER_LINE_DECORATIONS: 4 },
             EditorOption: { lineHeight: 0 },
             createDiffEditor: monaco.createDiffEditor,
+            setTheme: monaco.setTheme,
             createModel: (value: string, language: string | undefined, uri: string) => {
                 const model = {
                     value, language, uri, disposed: false,
@@ -108,6 +110,7 @@ const fetchMock = vi.fn((url: string, _init?: RequestInit) => {
 beforeEach(() => {
     monaco.models.length = 0
     monaco.createDiffEditor.mockClear()
+    monaco.setTheme.mockClear()
     Object.values(monaco.editor).forEach(fn => vi.isMockFunction(fn) && fn.mockReset())
     monaco.sides.original.mouseDown.length = 0
     monaco.sides.modified.mouseDown.length = 0
@@ -135,15 +138,40 @@ describe('DiffPane', () => {
         expect(w.get('[data-testid="diff-compared"]').text()).toBe('Merge base ↔ HEAD')
     })
 
-    it('applies a newly saved editor font to the open diff', async () => {
+    it('applies newly saved editor and diff settings to the open diff', async () => {
         await mountPane()
         const settings = useEditorSettingsStore()
 
-        settings.saved = { font_family: 'fira-code', font_size: 15, hide_hidden: false, hide_ignored: false, hidden_patterns: [] }
+        settings.saved = {
+            ...DEFAULT_EDITOR_SETTINGS,
+            font_family: 'fira-code',
+            font_size: 15,
+            diff_hide_whitespace: true,
+            diff_context: '10',
+            word_wrap: 'off',
+            syntax_theme: 'vs-dark',
+        }
         await flushPromises()
 
-        expect(monaco.editor.updateOptions).toHaveBeenCalledWith(settings.font)
+        expect(monaco.editor.updateOptions).toHaveBeenCalledWith(expect.objectContaining({
+            ...settings.font,
+            ignoreTrimWhitespace: true,
+            hideUnchangedRegions: { enabled: true, contextLineCount: 10 },
+            wordWrap: 'off',
+        }))
+        expect(monaco.setTheme).toHaveBeenCalledWith('vs-dark')
         expect(settings.font.fontSize).toBe(15)
+    })
+
+    it('updates side-by-side mode when default diff view setting changes', async () => {
+        const w = await mountPane()
+        const settings = useEditorSettingsStore()
+
+        settings.saved = { ...DEFAULT_EDITOR_SETTINGS, diff_view: 'inline' }
+        await flushPromises()
+
+        expect(monaco.editor.updateOptions).toHaveBeenCalledWith({ renderSideBySide: false })
+        expect(w.get('[data-testid="diff-inline"]').attributes('aria-pressed')).toBe('true')
     })
 
     it('renders both sides side by side with the file\'s language', async () => {

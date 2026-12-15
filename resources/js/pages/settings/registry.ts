@@ -1,9 +1,9 @@
 import type { Component } from 'vue'
 import AgentsSection from './AgentsSection.vue'
 import AiModelsSection from './AiModelsSection.vue'
+import EditorSection from './EditorSection.vue'
 import GeneralSettingsSection from './GeneralSettingsSection.vue'
 import GlobalMcpServersSection from './GlobalMcpServersSection.vue'
-import LegacyEditorSection from './LegacyEditorSection.vue'
 import PluginsTab from './PluginsTab.vue'
 import ProjectCommandsSection from './ProjectCommandsSection.vue'
 import ProjectGeneralSection from './ProjectGeneralSection.vue'
@@ -109,7 +109,7 @@ export const GLOBAL_SETTINGS_GROUPS: SettingsNavGroup[] = [
                 group: 'app',
                 scope: 'global',
                 iconPath: SECTION_ICONS.editor,
-                component: LegacyEditorSection,
+                component: EditorSection,
             },
             {
                 id: 'terminal',

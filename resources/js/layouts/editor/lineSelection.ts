@@ -82,6 +82,7 @@ export interface AgentQuestion {
     question: string
     diff?: boolean
     language?: string | null
+    includePath?: boolean
 }
 
 const PASTE_MARKER = /\x1b\[20[01]~/g
@@ -101,16 +102,24 @@ export function agentQuestionMessage(request: AgentQuestion): string {
     return pasteSafe(questionText(request))
 }
 
-function questionText({ path, worktree, selection, snippet, question, diff = false, language = null }: AgentQuestion): string {
+function questionText({ path, worktree, selection, snippet, question, diff = false, language = null, includePath = true }: AgentQuestion): string {
     const label = linesLabel(selection)
     const side = selection.side === 'original' ? ' (before the change)' : ' (after the change)'
+    const header = includePath
+        ? [
+            `Question from the user about ${path} ${label.toLowerCase()}`,
+            '',
+            `File: ${path}`,
+            ...(worktree ? [`Worktree: ${worktree}`] : []),
+            `${label}${diff ? side : ''}`,
+            '',
+        ]
+        : [
+            'Question from the user about selected code',
+            '',
+        ]
     return [
-        `Question from the user about ${path} ${label.toLowerCase()}`,
-        '',
-        `File: ${path}`,
-        ...(worktree ? [`Worktree: ${worktree}`] : []),
-        `${label}${diff ? side : ''}`,
-        '',
+        ...header,
         `\`\`\`${diff ? 'diff' : language ?? ''}`,
         snippet,
         '```',

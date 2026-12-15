@@ -11,6 +11,7 @@ import {
     type FileContent,
     type SavedFile,
 } from '@/queries/fileContentQuery'
+import { useEditorSettingsStore } from '@/stores/editorSettingsStore'
 import { useProjectStore } from '@/stores/projectStore'
 
 export type EditorTab = {
@@ -64,6 +65,7 @@ const bufferKey = (projectId: number, path: string) => `${projectId}:${path}`
 export const useEditorStore = defineStore('editor', () => {
     const queryCache = useQueryCache()
     const { activeProject } = storeToRefs(useProjectStore())
+    const editorSettings = useEditorSettingsStore()
 
     // Tabs are kept per project so they survive navigating between projects.
     const tabsByProject = reactive<Record<number, EditorTab[]>>({})
@@ -121,7 +123,7 @@ export const useEditorStore = defineStore('editor', () => {
 
     function activate(projectId: number, path: string | null) {
         const previous = active.value
-        if (previous && (previous.projectId !== projectId || previous.path !== path)) {
+        if (previous && (previous.projectId !== projectId || previous.path !== path) && editorSettings.saved.auto_save !== 'off') {
             void flush(previous.projectId, previous.path)
         }
         active.value = path === null ? null : { projectId, path }
@@ -166,8 +168,9 @@ export const useEditorStore = defineStore('editor', () => {
                 const tab = findTab(projectId, path)
                 if (!tab) return
                 tab.dirty = model.getAlternativeVersionId() !== buffer.savedVersion
-                // A conflicted file waits for the user's choice: auto-save must never overwrite it.
-                if (tab.dirty && !tab.conflict) scheduleAutoSave(projectId, path, buffer)
+                if (tab.dirty && !tab.conflict && editorSettings.saved.auto_save === 'delay') {
+                    scheduleAutoSave(projectId, path, buffer)
+                }
             })
             buffer.dispose = () => {
                 cancelAutoSave(buffer)

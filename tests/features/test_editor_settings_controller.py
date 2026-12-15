@@ -4,7 +4,30 @@ from app.models.GlobalSettings import GlobalSettings
 from tests.test_case import TestCase
 
 URL = "/api/settings/editor"
-NO_FILTERS = {"hide_hidden": False, "hide_ignored": False, "hidden_patterns": []}
+DEFAULTS = {
+    "hide_hidden": False,
+    "hide_ignored": False,
+    "hidden_patterns": [],
+    "open_with": "keera",
+    "open_worktree": True,
+    "diff_view": "side",
+    "diff_compare": "base",
+    "diff_context": "3",
+    "diff_hide_whitespace": False,
+    "word_wrap": "diffs",
+    "tab_size": "detect",
+    "show_line_numbers": True,
+    "show_indent_guides": True,
+    "show_whitespace": False,
+    "show_minimap": False,
+    "theme": "system",
+    "syntax_theme": "keera-light",
+    "format_on_save": True,
+    "auto_save": "delay",
+    "send_to_agent_shortcut": "⌘L",
+    "send_to_agent_target": "worktree",
+    "send_include_path": True,
+}
 
 
 def _attrs(response) -> dict:
@@ -12,8 +35,6 @@ def _attrs(response) -> dict:
 
 
 class TestEditorSettingsController(TestCase):
-    """HTTP writes commit on their own connection, so the row is removed by hand."""
-
     async def asyncSetUp(self):
         await super().asyncSetUp()
         await GlobalSettings.where("key", "editor").delete()
@@ -29,7 +50,7 @@ class TestEditorSettingsController(TestCase):
         self.assertEqual(response.json()["data"]["type"], "editor_settings")
         self.assertEqual(
             _attrs(response),
-            {"font_family": "dank-mono", "font_size": 13, **NO_FILTERS, "customized": False},
+            {"font_family": "dank-mono", "font_size": 13, **DEFAULTS, "customized": False},
         )
 
     async def test_update_persists_and_show_returns_saved_values(self):
@@ -38,11 +59,11 @@ class TestEditorSettingsController(TestCase):
         response.assert_ok()
         self.assertEqual(
             _attrs(response),
-            {"font_family": "jetbrains-mono", "font_size": 16, **NO_FILTERS, "customized": True},
+            {"font_family": "jetbrains-mono", "font_size": 16, **DEFAULTS, "customized": True},
         )
         self.assertEqual(
             _attrs(await self.get(URL)),
-            {"font_family": "jetbrains-mono", "font_size": 16, **NO_FILTERS, "customized": True},
+            {"font_family": "jetbrains-mono", "font_size": 16, **DEFAULTS, "customized": True},
         )
 
     async def test_update_overwrites_the_previous_value(self):
@@ -68,7 +89,7 @@ class TestEditorSettingsController(TestCase):
 
         self.assertEqual(
             _attrs(await self.get(URL)),
-            {"font_family": "dank-mono", "font_size": 13, **NO_FILTERS, "customized": False},
+            {"font_family": "dank-mono", "font_size": 13, **DEFAULTS, "customized": False},
         )
 
     async def test_update_persists_file_tree_filters(self):
@@ -82,7 +103,7 @@ class TestEditorSettingsController(TestCase):
         response.assert_ok()
         self.assertEqual(
             _attrs(await self.get(URL)),
-            {"font_family": "monaco", "font_size": 13, **filters, "customized": True},
+            {"font_family": "monaco", "font_size": 13, **DEFAULTS, **filters, "customized": True},
         )
 
     async def test_update_trims_patterns_and_rejects_blank_ones(self):
@@ -96,12 +117,65 @@ class TestEditorSettingsController(TestCase):
         )
         response.assert_status(422)
 
-    async def test_rows_saved_before_filters_existed_still_load(self):
+    async def test_rows_saved_before_new_fields_existed_still_load(self):
         await GlobalSettings.create(
             {"key": "editor", "value": json.dumps({"font_family": "monaco", "font_size": 12})}
         )
 
         self.assertEqual(
             _attrs(await self.get(URL)),
-            {"font_family": "monaco", "font_size": 12, **NO_FILTERS, "customized": True},
+            {"font_family": "monaco", "font_size": 12, **DEFAULTS, "customized": True},
         )
+
+    async def test_update_persists_all_editor_and_theme_preferences(self):
+        payload = {
+            "font_family": "jetbrains-mono",
+            "font_size": 14,
+            "hide_hidden": True,
+            "hide_ignored": False,
+            "hidden_patterns": ["dist/"],
+            "open_with": "cursor",
+            "open_worktree": False,
+            "diff_view": "inline",
+            "diff_compare": "latest",
+            "diff_context": "10",
+            "diff_hide_whitespace": True,
+            "word_wrap": "on",
+            "tab_size": "2",
+            "show_line_numbers": False,
+            "show_indent_guides": False,
+            "show_whitespace": True,
+            "show_minimap": True,
+            "theme": "dark",
+            "syntax_theme": "vs-dark",
+            "format_on_save": False,
+            "auto_save": "switch",
+            "send_to_agent_shortcut": "⌘⇧L",
+            "send_to_agent_target": "ask",
+            "send_include_path": False,
+        }
+        response = await self.patch(URL, json=payload)
+
+        response.assert_ok()
+        self.assertEqual(_attrs(response), {**payload, "customized": True})
+        self.assertEqual(_attrs(await self.get(URL)), {**payload, "customized": True})
+
+    async def test_update_rejects_invalid_option_values(self):
+        invalid_cases = [
+            {"open_with": "notepad"},
+            {"diff_view": "split"},
+            {"diff_compare": "head"},
+            {"diff_context": "5"},
+            {"word_wrap": "always"},
+            {"tab_size": "8"},
+            {"theme": "sepia"},
+            {"syntax_theme": "monokai"},
+            {"auto_save": "instant"},
+            {"send_to_agent_target": "default"},
+            {"send_to_agent_shortcut": "   "},
+        ]
+        for override in invalid_cases:
+            response = await self.patch(
+                URL, json={"font_family": "jetbrains-mono", "font_size": 13, **override}
+            )
+            response.assert_status(422)

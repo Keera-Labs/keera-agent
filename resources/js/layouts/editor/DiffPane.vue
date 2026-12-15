@@ -7,7 +7,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useMarkdownViewMode } from '@/composables/useMarkdownViewMode'
 import { isMarkdownPath } from '@/editor/markdown'
 import { languageForPath } from '@/editor/languages'
-import { EDITOR_THEME, loadMonaco, type MonacoApi, type TextModel } from '@/editor/monaco'
+import { loadMonaco, type MonacoApi, type TextModel } from '@/editor/monaco'
 import MarkdownPreview from '@/layouts/editor/MarkdownPreview.vue'
 import MarkdownViewToggle from '@/layouts/editor/MarkdownViewToggle.vue'
 import { gitKeys, GitRequestError, useGitDiff, type GitDiff } from '@/queries/gitQuery'
@@ -20,7 +20,8 @@ import { useLineSelection } from './useLineSelection'
 
 const diffs = useDiffStore()
 const { activeTab, sideBySide } = storeToRefs(diffs)
-const { font } = storeToRefs(useEditorSettingsStore())
+const editorSettings = useEditorSettingsStore()
+const { diffOptions, monacoTheme, saved: savedEditorSettings } = storeToRefs(editorSettings)
 const queryCache = useQueryCache()
 
 const diffRequest = computed(() => {
@@ -83,6 +84,7 @@ function ask(question: string) {
         snippet: selectedSnippet(current),
         question,
         diff: true,
+        includePath: savedEditorSettings.value.send_include_path,
     }))
 }
 
@@ -129,14 +131,13 @@ onMounted(async () => {
     if (unmounted || !host.value) return
     monaco = api
     editor = api.editor.createDiffEditor(host.value, {
-        theme: EDITOR_THEME,
+        theme: monacoTheme.value,
         readOnly: true,
         originalEditable: false,
         renderSideBySide: sideBySide.value,
         useInlineViewWhenSpaceIsLimited: false,
         automaticLayout: true,
-        ...font.value,
-        minimap: { enabled: false },
+        ...diffOptions.value,
         scrollBeyondLastLine: false,
         showUnused: false,
     })
@@ -145,7 +146,8 @@ onMounted(async () => {
 })
 
 watch(diff, render)
-watch(font, next => editor?.updateOptions(next))
+watch(diffOptions, next => editor?.updateOptions(next))
+watch(monacoTheme, theme => monaco?.editor.setTheme(theme))
 watch(sideBySide, value => {
     lines.clear()
     editor?.updateOptions({ renderSideBySide: value })
