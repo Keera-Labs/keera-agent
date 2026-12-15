@@ -95,6 +95,8 @@ async def plugin_validation_handler(request: Request, exc: PluginValidationError
 
 async def plugin_conflict_handler(request: Request, exc: PluginConflictError) -> JSONResponse:
     return JSONResponse({"error": str(exc)}, status_code=409)
+
+
 def register_exception_handlers(app) -> None:
     app.add_exception_handler(ModelNotFoundException, model_not_found_handler)
     app.add_exception_handler(AgentQuestionConflictError, agent_question_conflict_handler)
