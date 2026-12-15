@@ -1,5 +1,5 @@
-"""Keera MCP server — KeeraServer and its resources."""
-
+import contextlib
+import contextvars
 import json
 import logging
 import os
@@ -11,6 +11,7 @@ from fastapi_startkit.mcp import JsonRpcRequest, Resource, Server
 from fastapi_startkit.mcp.protocol import Protocol
 
 from app.constant.task_status import ACTIVE_STATUSES, canonical_status
+from app.domain.plugins.repositories.project_plugin_repository import ProjectPluginRepository
 from app.mcp.browser_tools import BROWSER_TOOLS
 from app.mcp.tools import KEERA_TOOLS
 from app.services.relay_identity import (
@@ -21,6 +22,41 @@ from app.services.relay_identity import (
 )
 
 logger = logging.getLogger("keera.mcp")
+
+_current_project_plugin_overrides: contextvars.ContextVar[dict[str, bool] | None] = (
+    contextvars.ContextVar("mcp_project_plugin_overrides", default=None)
+)
+
+
+@contextlib.contextmanager
+def _with_project_plugin_overrides(overrides: dict[str, bool] | None):
+    reset_token = _current_project_plugin_overrides.set(overrides)
+    try:
+        yield
+    finally:
+        _current_project_plugin_overrides.reset(reset_token)
+
+
+async def _resolve_project_plugin_overrides(
+    project_path: str | None, caller: RelayCaller
+) -> dict[str, bool] | None:
+    project_id: int | None = None
+    if project_path:
+        from app.models.Project import Project
+
+        expanded = os.path.expanduser(project_path).rstrip("/")
+        for project in await Project.all():
+            if os.path.expanduser(project.path).rstrip("/") == expanded:
+                project_id = int(project.id)
+                break
+
+    if project_id is None and caller.agent is not None and caller.agent.project_id is not None:
+        project_id = int(caller.agent.project_id)
+
+    if project_id is None:
+        return None
+
+    return await ProjectPluginRepository().overrides_for_project(project_id)
 
 
 class ActiveTasksResource(Resource):
@@ -116,7 +152,14 @@ class KeeraServer(Server):
                 )
 
             responses = []
-            with acting_as(await resolve_caller(request.headers.get(AGENT_TOKEN_HEADER))) as caller:
+            resolved_caller = await resolve_caller(request.headers.get(AGENT_TOKEN_HEADER))
+            plugin_overrides = await _resolve_project_plugin_overrides(
+                request.headers.get("X-Project-Path"), resolved_caller
+            )
+            with (
+                acting_as(resolved_caller) as caller,
+                _with_project_plugin_overrides(plugin_overrides),
+            ):
                 for message in messages:
                     result = await _dispatch_message(protocol, message, caller)
                     if result is not None:
@@ -138,11 +181,11 @@ class KeeraServer(Server):
 
 
 def _active_plugin_tools() -> list:
-    """MCP tools contributed by currently-active plugins (empty if none)."""
     try:
         from fastapi_startkit.application import app
 
-        return app().make("plugins").active_tool_classes()
+        overrides = _current_project_plugin_overrides.get()
+        return app().make("plugins").active_tool_classes_for_overrides(overrides)
     except Exception:
         logging.getLogger("keera.plugins").exception("Failed to collect active plugin MCP tools")
         return []

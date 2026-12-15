@@ -1,5 +1,6 @@
 import json
 
+from app.domain.plugins.repositories.project_plugin_repository import ProjectPluginRepository
 from app.domain.settings.models import McpServer, ProjectMcpOverride
 from app.domain.workflows.repositories.project_workflow_repository import ProjectWorkflowRepository
 from app.domain.workflows.repositories.workflow_repository import WorkflowRepository
@@ -43,6 +44,7 @@ class SettingsSummaryRepository:
         mcp_overrides = await ProjectMcpOverride.all()
         workflows = await WorkflowRepository().all()
         workflow_overrides = await ProjectWorkflowRepository().all_overrides()
+        plugin_counts = await ProjectPluginRepository().override_counts_by_project()
 
         template_counts: dict[int, int] = {}
         for template in templates:
@@ -73,6 +75,7 @@ class SettingsSummaryRepository:
             general_count = _general_override_count(project)
             agents_count = template_counts.get(project_id, 0)
             mcp_count = mcp_counts.get(project_id, 0)
+            plugins_count = plugin_counts.get(project_id, 0)
             resolved_workflow = resolve_effective_workflow(
                 project_id,
                 workflow_by_project_id.get(project_id),
@@ -82,7 +85,7 @@ class SettingsSummaryRepository:
             sections = {
                 "general": general_count,
                 "commands": 0,
-                "plugins": 0,
+                "plugins": plugins_count,
                 "agents": agents_count,
                 "mcp": mcp_count,
                 "workflow": workflow_count,

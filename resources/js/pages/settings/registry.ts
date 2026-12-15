@@ -9,8 +9,8 @@ import PluginsTab from './PluginsTab.vue'
 import ProjectCommandsSection from './ProjectCommandsSection.vue'
 import ProjectGeneralSection from './ProjectGeneralSection.vue'
 import ProjectMcpServersSection from './ProjectMcpServersSection.vue'
+import ProjectPluginsSection from './ProjectPluginsSection.vue'
 import ProjectWorkflowSection from './ProjectWorkflowSection.vue'
-import SettingsPlaceholder from './SettingsPlaceholder.vue'
 import TerminalSection from './TerminalSection.vue'
 import WorkflowsSection from './WorkflowsSection.vue'
 
@@ -172,9 +172,7 @@ export const PROJECT_SETTINGS_GROUPS: SettingsNavGroup[] = [
                 group: 'project',
                 scope: 'project',
                 iconPath: SECTION_ICONS.plugins,
-                component: SettingsPlaceholder,
-                placeholder: true,
-                description: 'Per-project plugin overrides will appear here.',
+                component: ProjectPluginsSection,
                 summaryKey: 'plugins',
             },
         ],

@@ -7,6 +7,7 @@ from app.application.api.engineering_manager.controllers import (
     restart_controller as engineering_manager_restart_controller,
 )
 from app.application.api.github.controllers import webhook_controller as github_webhook_controller
+from app.application.api.plugins.controllers import project_plugin_controller
 from app.application.api.projects.controllers import (
     permission_controller as project_permission_controller,
 )
@@ -113,3 +114,7 @@ router.get("/api/projects/{project_id}/tasks", task_controller.index)
 router.post("/api/projects/{project_id}/tasks", task_controller.store)
 router.patch("/api/tasks/{task_id}", task_controller.update)
 router.delete("/api/tasks/{task_id}", task_controller.destroy)
+
+router.get("/api/projects/{project_id}/plugins", project_plugin_controller.index)
+router.patch("/api/projects/{project_id}/plugins/{slug}", project_plugin_controller.update)
+router.delete("/api/projects/{project_id}/plugins/{slug}", project_plugin_controller.destroy)
