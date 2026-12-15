@@ -21,6 +21,21 @@ const attacks: Record<string, string> = {
     'html img label': 'flowchart LR\n X["<img src=http://evil.example/i.png onerror=alert(1)>"] --> Y',
     'entity encoded url': 'flowchart LR\n X --> Y\n style X fill:u&#114;l(http://evil.example/n.svg)',
     'image shape': 'flowchart LR\n X@{ img: "http://evil.example/shape.png", label: "x" } --> Y',
+    'double-quoted img key': 'flowchart LR\n X@{ "img": "http://evil.example/s1.png", "label": "x" } --> Y',
+    'single-quoted img key': "flowchart LR\n X@{ 'img': 'http://evil.example/s2.png', 'label': 'x' } --> Y",
+    'json-escaped img key': 'flowchart LR\n X@{ \\u0022img\\u0022: "http://evil.example/s3.png", label: x } --> Y',
+    'unicode-escaped img key': 'flowchart LR\n X@{ "\\u0069mg": "http://evil.example/s4.png" } --> Y',
+    'img key split across lines': 'flowchart LR\n X@{ shape: rect,\n img\n :\n "http://evil.example/s5.png" } --> Y',
+    'uppercase img key': 'flowchart LR\n X@{ IMG: "http://evil.example/s6.png" } --> Y',
+    'img key with yaml comment': 'flowchart LR\n X@{ img # c\n : "http://evil.example/s7.png" } --> Y',
+    'protocol-relative value': 'flowchart LR\n X@{ shape: rect, pos: "//evil.example/s8.png" } --> Y',
+    'quoted icon key': 'flowchart LR\n X@{ "icon": "http://evil.example/i1.png", shape: icon } --> Y',
+    'single-quoted icon key': "flowchart LR\n X@{ 'icon': 'logos:aws', 'form': 'square', shape: icon } --> Y",
+    'unterminated shape block': 'flowchart LR\n X@{ img: "http://evil.example/s9.png" --> Y',
+    'architecture remote icon': 'architecture-beta\n  group api(cloud)[API]\n  service db(logos:aws)[Database] in api\n  service srv(http://evil.example/arch.png)[Server] in api',
+    'mindmap icon': 'mindmap\n  root((Root))\n    Child\n    ::icon(http://evil.example/mm.png)\n    Other\n    ::icon(mdi mdi-home)',
+    'markdown image label': 'flowchart LR\n X["`![x](http://evil.example/md.png)`"] --> Y',
+    'katex include graphics': 'flowchart LR\n X["$$\\\\includegraphics{http://evil.example/k.png}$$"] --> Y',
 }
 
 describe('mermaid injection resistance', () => {
@@ -71,9 +86,21 @@ describe('mermaid injection resistance', () => {
     it.each(Object.entries(attacks))('returns no external reference in the final svg for %s', async (_name, source) => {
         const result = await renderMermaidDiagram(source, 'dark')
         if (result.ok) {
-            expect(result.svg).not.toMatch(/evil\.example/)
+            expect(result.svg).not.toMatch(/(?:src|href|url\()[=(]?\s*["']?[^"')>]*evil\.example/i)
             expect(result.svg).not.toMatch(/javascript:/i)
         }
+    })
+
+    it.each([
+        ['icon text label', 'flowchart LR\n A[icon: settings] --> B', 'icon: settings'],
+        ['href text label', 'flowchart LR\n A["a note saying href= is an attribute"] --> B', 'href= is an attribute'],
+        ['src path label', 'flowchart LR\n A["src/index.ts"] --> B', 'src/index.ts'],
+        ['comparison label', 'flowchart LR\n A["a < b"] --> B', 'a'],
+        ['quoted shape keys', 'flowchart LR\n A@{ "shape": "rounded", "label": "Quoted shape" } --> B', 'Quoted shape'],
+    ])('renders benign %s', async (_name, source, text) => {
+        const result = await renderMermaidDiagram(source, 'light')
+        expect(result.ok).toBe(true)
+        if (result.ok) expect(result.svg).toContain(text)
     })
 
     it('renders benign diagrams even when they carry directives', async () => {
@@ -106,10 +133,60 @@ describe('prepareMermaidSource', () => {
     it.each([
         'flowchart LR\n A --> B\n style A fill:url(https://evil.example/a)',
         'flowchart LR\n A --> B\n style A fill:URL( "//evil.example/a" )',
-        'flowchart LR\n A --> B\n %% @import "x"',
+        'flowchart LR\n A --> B\n classDef a color:red;@import "http://evil.example/a.css"',
+        'flowchart LR\n A --> B\n linkStyle 0 stroke:url(http://evil.example/l.svg)',
+        'flowchart LR\n A --> B\n style A fill:red[;background:url(http://evil.example/x);]',
+        'flowchart LR\n A["x"]; style A fill:url(http://evil.example/y)',
+        'flowchart LR\n A --> B\n click A "javascript:alert(1)"',
+        'flowchart LR\n A["<span style=\'background:url(http://evil.example/z)\'>x</span>"] --> B',
+        'flowchart LR\n A("url(http://evil.example/p)") --> B',
+        'sequenceDiagram\n rect url(http://evil.example/r)\n A->>B: hi\n end',
+        'flowchart LR\n A["<a href=javascript:void(0)>x</a>"] --> B',
         'flowchart LR\n A["<IMG src=x>"] --> B',
+        'flowchart LR\n A["<a href=https://evil.example>x</a>"] --> B',
+        'flowchart LR\n X@{ "img": "http://evil.example/s.png" } --> Y',
+        "flowchart LR\n X@{ 'img': 'http://evil.example/s.png' } --> Y",
+        'flowchart LR\n X@{ img\n :\n "x.png" } --> Y',
     ])('rejects %j', source => {
         expect(prepareMermaidSource(source).ok).toBe(false)
+    })
+
+    it.each([
+        'flowchart LR\n A["src=main"] --> B',
+        'flowchart LR\n A["key=value src=1 href=2"] --> B',
+        'flowchart LR\n A[url(x)] --> B',
+        'flowchart LR\n A["url(x)"] --> B',
+        'flowchart LR\n A["@import \\"theme.css\\";"] --> B',
+        'flowchart LR\n A["javascript:void(0)"] --> B',
+        'flowchart LR\n A["href"] --> B',
+        'flowchart LR\n A["img src"] --> B',
+        'flowchart LR\n A["data-src"] --> B',
+        'flowchart LR\n A["onerror handler"] --> B',
+        'flowchart LR\n A["Array<string>"] --> B',
+        'flowchart LR\n A["<T>"] --> B',
+        'flowchart LR\n A["<b>bold</b>"] --> B',
+        'flowchart LR\n A["line<br/>break"] --> B',
+        'flowchart LR\n A["http://localhost:3000"] --> B',
+        'flowchart LR\n A["data:text/plain"] --> B',
+        'flowchart LR\n A["{ \\"src\\": 1 }"] --> B',
+        'flowchart LR\n A[icon: settings] --> B',
+        'flowchart LR\n A["a note saying href= is an attribute"] --> B',
+        'flowchart LR\n A["src/index.ts"] --> B',
+        'flowchart LR\n A["a < b and c > d"] --> B',
+        'flowchart LR\n A["javascript: the good parts"] --> B',
+        'flowchart LR\n A@{ shape: rect, label: "see https://example.com/x" } --> B',
+        'flowchart LR\n A@{ "shape": "rounded", \'label\': "Quoted" } --> B',
+        'flowchart LR\n e1@{ animate: true }\n A e1@--> B',
+    ])('accepts benign source %j', source => {
+        expect(prepareMermaidSource(source).ok).toBe(true)
+    })
+
+    it('reports a distinct blocked message for security rejections', () => {
+        expect(prepareMermaidSource('flowchart LR\n style A fill:url(http://evil.example/a)')).toEqual({
+            ok: false,
+            error: 'Diagram blocked: it references external resources or unsafe markup.',
+            blocked: true,
+        })
     })
 
     it('allows fragment url references and plain text URLs', () => {

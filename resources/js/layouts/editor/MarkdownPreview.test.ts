@@ -119,7 +119,9 @@ describe('MarkdownPreview mermaid support', () => {
         await flushPromises()
         await nextTick()
 
-        expect(wrapper.find('[data-testid="mermaid-error"]').text()).toContain('unsafe markup')
+        const banner = wrapper.find('[data-testid="mermaid-error"]').text()
+        expect(banner).toContain('Diagram blocked: it references external resources or unsafe markup.')
+        expect(banner).not.toContain('syntax error')
         const fallback = wrapper.find('[data-testid="mermaid-error-fallback"]')
         expect(fallback.find('pre code').text()).toContain('INVALID <script>alert(1)</script>')
         expect(fallback.find('script').exists()).toBe(false)

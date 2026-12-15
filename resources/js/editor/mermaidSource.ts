@@ -2,11 +2,23 @@ const DIRECTIVE_PATTERN = /%%\{[\s\S]*?\}%%/g
 const UNTERMINATED_DIRECTIVE_PATTERN = /%%\{[\s\S]*$/
 const FRONTMATTER_PATTERN = /^\s*---[^\S\r\n]*\r?\n[\s\S]*?\r?\n[^\S\r\n]*---[^\S\r\n]*(?:\r?\n|$)/
 const REMOTE_CSS_URL_PATTERN = /url\s*\(\s*(?!['"]?\s*#)/i
-const UNSAFE_MARKUP_PATTERN = /@import|image-set\s*\(|expression\s*\(|javascript:|<\s*(?:img|image|link|style|script|iframe|object|embed|video|audio|source|use|feimage|base|meta)\b|\bimg\s*:|\bicon\s*:|\bsrc\s*=|\bhref\s*=|\bxlink:href/i
+const IMPORT_PATTERN = /@import/i
+const IMAGE_SET_PATTERN = /image-set\s*\(/i
+const CLICK_STATEMENT_PATTERN = /^\s*click\b/i
+const UNSAFE_TAG_PATTERN = /<\s*(?:img|image|svg|link|style|script|iframe|object|embed|video|audio|source|use|feimage|base|meta)\b/i
+const TAG_PATTERN = /<[^<>]*>/g
+const TAG_SOURCE_ATTRIBUTE_PATTERN = /\b(?:src|href|xlink:href)\s*=/i
+const STYLE_STATEMENT_PATTERN = /^\s*(?:style|classDef|linkStyle|class|cssClass|click|rect|box|UpdateElementStyle|UpdateRelStyle|UpdateLayoutConfig)\b/i
+const JAVASCRIPT_URL_PATTERN = /javascript:/i
+const BRACKET_LABEL_PATTERN = /\[[^[\]]*\]/g
+export const BLOCKED_DIAGRAM_MESSAGE = 'Diagram blocked: it references external resources or unsafe markup.'
+const SHAPE_BLOCK_START = '@{'
+const SHAPE_BLOCK_KEYS = new Set(['shape', 'label', 'pos', 'w', 'h', 'constraint', 'form', 'animate', 'animation', 'curve', 'ticket', 'assigned', 'priority'])
+const REMOTE_VALUE_PATTERN = /^\s*(?:[a-z][a-z0-9+.-]*:|\/\/|\\\\)/i
 
 export type PreparedMermaidSource =
     | { ok: true; text: string }
-    | { ok: false; error: string }
+    | { ok: false; error: string; blocked: true }
 
 function decodeEscapes(text: string): string {
     return text
@@ -37,11 +49,95 @@ function stripFrontmatterConfig(text: string): string {
     })
 }
 
+function splitOutsideQuotes(text: string, separators: string): string[] {
+    const parts: string[] = []
+    let current = ''
+    let quote = ''
+    for (let i = 0; i < text.length; i++) {
+        const char = text[i]
+        if (quote) {
+            if (char === '\\') {
+                current += char + (text[++i] ?? '')
+                continue
+            }
+            if (char === quote) quote = ''
+        } else if (char === '"' || char === "'") {
+            quote = char
+        } else if (separators.includes(char)) {
+            parts.push(current)
+            current = ''
+            continue
+        }
+        current += char
+    }
+    parts.push(current)
+    return parts
+}
+
+function findBlockEnd(text: string, start: number): number {
+    let quote = ''
+    for (let i = start; i < text.length; i++) {
+        const char = text[i]
+        if (quote) {
+            if (char === '\\') i++
+            else if (char === quote) quote = ''
+        } else if (char === '"' || char === "'") {
+            quote = char
+        } else if (char === '}') {
+            return i
+        }
+    }
+    return -1
+}
+
+function unquote(value: string): string {
+    const trimmed = value.trim()
+    const quoted = /^(["'])([\s\S]*)\1$/.exec(trimmed)
+    return quoted ? quoted[2] : trimmed
+}
+
+function hasUnsafeShapeBlock(text: string): boolean {
+    let from = text.indexOf(SHAPE_BLOCK_START)
+    while (from !== -1) {
+        const end = findBlockEnd(text, from + SHAPE_BLOCK_START.length)
+        if (end === -1) return true
+        const body = text.slice(from + SHAPE_BLOCK_START.length, end)
+        for (const entry of splitOutsideQuotes(body, ',\n')) {
+            if (entry.trim() === '') continue
+            const [rawKey, ...rest] = splitOutsideQuotes(entry, ':')
+            const key = unquote(rawKey).toLowerCase()
+            if (rest.length === 0 || !SHAPE_BLOCK_KEYS.has(key)) return true
+            if (key !== 'label' && REMOTE_VALUE_PATTERN.test(unquote(rest.join(':')))) return true
+        }
+        from = text.indexOf(SHAPE_BLOCK_START, end)
+    }
+    return false
+}
+
+function hasUnsafeStyleContext(text: string): boolean {
+    for (const statement of text.split('\n')) {
+        const styleLike = statement.split(';').some(part => STYLE_STATEMENT_PATTERN.test(part))
+        const scanned = styleLike ? statement : statement.replace(BRACKET_LABEL_PATTERN, '')
+        if (REMOTE_CSS_URL_PATTERN.test(scanned) || IMAGE_SET_PATTERN.test(scanned)) return true
+        if (styleLike && IMPORT_PATTERN.test(scanned)) return true
+        if (statement.split(';').some(part => CLICK_STATEMENT_PATTERN.test(part)) && JAVASCRIPT_URL_PATTERN.test(statement)) return true
+    }
+    return false
+}
+
+function hasUnsafeTag(text: string): boolean {
+    if (UNSAFE_TAG_PATTERN.test(text)) return true
+    for (const tag of text.match(TAG_PATTERN) ?? []) {
+        if (TAG_SOURCE_ATTRIBUTE_PATTERN.test(tag) || REMOTE_CSS_URL_PATTERN.test(tag) || IMPORT_PATTERN.test(tag) || IMAGE_SET_PATTERN.test(tag) || JAVASCRIPT_URL_PATTERN.test(tag)) return true
+    }
+    return false
+}
+
 export function prepareMermaidSource(source: string): PreparedMermaidSource {
     const text = stripFrontmatterConfig(source.replace(DIRECTIVE_PATTERN, '').replace(UNTERMINATED_DIRECTIVE_PATTERN, '')).trim()
     const decoded = decodeEscapes(text)
-    if (REMOTE_CSS_URL_PATTERN.test(decoded) || UNSAFE_MARKUP_PATTERN.test(decoded)) {
-        return { ok: false, error: 'Diagram references external resources or unsafe markup, which is not allowed' }
+    if (hasUnsafeStyleContext(decoded) || hasUnsafeTag(decoded) || hasUnsafeShapeBlock(decoded)) {
+        return { ok: false, error: BLOCKED_DIAGRAM_MESSAGE, blocked: true }
     }
     return { ok: true, text }
 }

@@ -16,6 +16,7 @@ const props = defineProps<{
 const mode = ref<'diagram' | 'source'>('diagram')
 const svg = ref<string | null>(null)
 const error = ref<string | null>(null)
+const blocked = ref(false)
 const loading = ref(false)
 const copied = ref(false)
 const enlarged = ref(false)
@@ -33,6 +34,7 @@ async function renderDiagram() {
     if (!trimmed) {
         svg.value = null
         error.value = 'Empty Mermaid diagram'
+        blocked.value = false
         loading.value = false
         return
     }
@@ -46,6 +48,7 @@ async function renderDiagram() {
         } else {
             svg.value = null
             error.value = cached.error
+            blocked.value = cached.blocked === true
         }
         return
     }
@@ -62,6 +65,7 @@ async function renderDiagram() {
     } else {
         svg.value = null
         error.value = result.error
+        blocked.value = result.blocked === true
     }
 }
 
@@ -187,7 +191,7 @@ onBeforeUnmount(() => {
         <div v-if="error" class="mermaid-error-block" data-testid="mermaid-error-fallback">
             <div class="mermaid-error-banner" role="alert" data-testid="mermaid-error">
                 <Icon name="info" :size="13" class="shrink-0" />
-                <span>Mermaid syntax error: {{ error }}</span>
+                <span>{{ blocked ? error : `Mermaid syntax error: ${error}` }}</span>
             </div>
             <pre class="mermaid-source"><code>{{ props.source }}</code></pre>
         </div>

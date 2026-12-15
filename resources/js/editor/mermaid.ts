@@ -5,7 +5,7 @@ export type MermaidTheme = 'light' | 'dark'
 
 export type MermaidRenderResult =
     | { ok: true; svg: string }
-    | { ok: false; error: string }
+    | { ok: false; error: string; blocked?: true }
 
 interface MermaidApi {
     initialize: (config: Record<string, unknown>) => void
@@ -164,7 +164,7 @@ export function renderMermaidDiagram(source: string, theme: MermaidTheme): Promi
 
         const prepared = prepareMermaidSource(trimmed)
         if (!prepared.ok) {
-            const rejected: MermaidRenderResult = { ok: false, error: prepared.error }
+            const rejected: MermaidRenderResult = { ok: false, error: prepared.error, blocked: true }
             setCachedMermaid(trimmed, theme, rejected)
             return rejected
         }
