@@ -78,6 +78,8 @@ async def terminal_settings_validation_handler(
     request: Request, exc: TerminalSettingsValidationError
 ) -> JSONResponse:
     return JSONResponse({"error": exc.message, "errors": exc.errors}, status_code=422)
+
+
 def register_exception_handlers(app) -> None:
     app.add_exception_handler(ModelNotFoundException, model_not_found_handler)
     app.add_exception_handler(AgentQuestionConflictError, agent_question_conflict_handler)

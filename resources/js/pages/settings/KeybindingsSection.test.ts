@@ -159,4 +159,15 @@ describe('KeybindingsSection', () => {
         expect(formStore.saveState).toBe('error')
         expect(formStore.error).toBe('Invalid keybinding value.')
     })
+
+    it('renders all 24 default actions when global_settings has no keybindings overrides', async () => {
+        requestMock.mockImplementationOnce(async () => jsonResponse({ data: { overrides: {} } }))
+
+        const { w, formStore } = mountSection()
+        await flushPromises()
+
+        expect(w.findAll('[data-testid^="keybinding-row-"]')).toHaveLength(24)
+        expect(w.findAll('[data-changed="true"]')).toHaveLength(0)
+        expect(formStore.dirty).toBe(false)
+    })
 })

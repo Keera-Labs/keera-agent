@@ -20,17 +20,17 @@ from app.application.api.settings.controllers import (
     import_controller as settings_import_controller,
 )
 from app.application.api.settings.controllers import (
-    mcp_server_controller,
-    project_mcp_server_controller,
+    keybindings_controller as settings_keybindings_controller,
 )
 from app.application.api.settings.controllers import (
-    reset_controller as settings_reset_controller,
+    mcp_server_controller,
+    project_mcp_server_controller,
 )
 from app.application.api.settings.controllers import (
     open_directory_controller as settings_open_directory_controller,
 )
 from app.application.api.settings.controllers import (
-    keybindings_controller as settings_keybindings_controller,
+    reset_controller as settings_reset_controller,
 )
 from app.application.api.settings.controllers import (
     summary_controller as settings_summary_controller,

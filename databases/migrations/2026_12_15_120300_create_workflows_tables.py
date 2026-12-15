@@ -23,10 +23,6 @@ class CreateWorkflowsTables(Migration):
             table.foreign("project_id").references("id").on("projects").on_delete("cascade")
             table.foreign("workflow_id").references("id").on("workflows").on_delete("set null")
 
-        from app.domain.workflows.actions.workflow_seed_action import WorkflowSeedAction
-
-        await WorkflowSeedAction.prepare().handle()
-
     async def down(self):
         await self.schema.drop_if_exists("project_workflows")
         await self.schema.drop_if_exists("workflows")

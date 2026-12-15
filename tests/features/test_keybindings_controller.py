@@ -1,6 +1,9 @@
 import json
 
-from app.domain.settings.constants.keybindings import KEYBINDINGS_SETTINGS_KEY
+from app.domain.settings.constants.keybindings import (
+    KEYBINDING_DEFAULTS,
+    KEYBINDINGS_SETTINGS_KEY,
+)
 from app.models.GlobalSettings import GlobalSettings
 from tests.test_case import TestCase
 
@@ -123,3 +126,13 @@ class TestKeybindingsController(TestCase):
         response = await self.get(URL)
         response.assert_ok()
         self.assertEqual(response.json(), {"data": {"overrides": {}}})
+
+    async def test_empty_global_settings_writes_no_rows_and_catalog_has_all_24_actions(self):
+        self.assertEqual(len(KEYBINDING_DEFAULTS), 24)
+        self.assertIsNone(await GlobalSettings.where("key", KEYBINDINGS_SETTINGS_KEY).first())
+
+        response = await self.get(URL)
+
+        response.assert_ok()
+        self.assertEqual(response.json(), {"data": {"overrides": {}}})
+        self.assertIsNone(await GlobalSettings.where("key", KEYBINDINGS_SETTINGS_KEY).first())
