@@ -6,6 +6,7 @@ from app.domain.agents.exceptions import EngineeringManagerValidationError
 from app.domain.settings.exceptions import (
     McpServerConflictError,
     McpServerValidationError,
+    SettingsValidationError,
     TerminalSettingsValidationError,
 )
 from app.domain.workflows.exceptions import WorkflowConflictError, WorkflowValidationError
@@ -62,6 +63,13 @@ async def workflow_validation_handler(
     return JSONResponse({"error": message, "errors": {"error": message}}, status_code=422)
 
 
+async def settings_validation_handler(
+    request: Request, exc: SettingsValidationError
+) -> JSONResponse:
+    message = str(exc)
+    return JSONResponse({"error": message, "errors": {"error": message}}, status_code=422)
+
+
 async def workflow_conflict_handler(request: Request, exc: WorkflowConflictError) -> JSONResponse:
     return JSONResponse({"error": str(exc)}, status_code=409)
 
@@ -70,8 +78,6 @@ async def terminal_settings_validation_handler(
     request: Request, exc: TerminalSettingsValidationError
 ) -> JSONResponse:
     return JSONResponse({"error": exc.message, "errors": exc.errors}, status_code=422)
-
-
 def register_exception_handlers(app) -> None:
     app.add_exception_handler(ModelNotFoundException, model_not_found_handler)
     app.add_exception_handler(AgentQuestionConflictError, agent_question_conflict_handler)
@@ -86,3 +92,4 @@ def register_exception_handlers(app) -> None:
     app.add_exception_handler(WorkflowValidationError, workflow_validation_handler)
     app.add_exception_handler(WorkflowConflictError, workflow_conflict_handler)
     app.add_exception_handler(TerminalSettingsValidationError, terminal_settings_validation_handler)
+    app.add_exception_handler(SettingsValidationError, settings_validation_handler)

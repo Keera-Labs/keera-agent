@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 import Icon from '@/components/ui/Icon.vue'
+import { useKeybinding } from '@/composables/useKeybinding'
 import CreateTaskModal, { type NewTask } from '@/pages/tasks/CreateTaskModal.vue'
 import TaskRow from '@/pages/tasks/TaskRow.vue'
 import {
@@ -57,15 +58,15 @@ const emptyMessage = computed(() => {
     return 'Nothing completed today. Earlier tasks are under Done.'
 })
 
-function onKeyDown(e: KeyboardEvent) {
-    if (e.defaultPrevented || !(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'k' || document.querySelector('[role="dialog"]')) return
-    e.preventDefault()
-    searchInput.value?.focus()
-}
+useKeybinding(
+    'palette',
+    () => {
+        searchInput.value?.focus()
+    },
+    { when: () => !document.querySelector('[role="dialog"]') },
+)
 
-onMounted(() => window.addEventListener('keydown', onKeyDown))
 onBeforeUnmount(() => {
-    window.removeEventListener('keydown', onKeyDown)
     clearInterval(clock)
 })
 

@@ -3,6 +3,7 @@ import { useQueryCache } from '@pinia/colada'
 import { defineStore, storeToRefs } from 'pinia'
 import { computed, markRaw, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import { sidebarSocketConnected } from '@/composables/sidebarSocketStatus'
+import { useKeybinding } from '@/composables/useKeybinding'
 import { attachTerminal, reportSize, useTerminalSessions } from '@/composables/useTerminalSessions'
 import type { Command } from '@/components/commands/types'
 import { useAgents } from '@/queries/agentQuery'
@@ -15,6 +16,7 @@ import { WORKSPACES_QUERY_KEY } from '@/queries/workspacesQuery'
 import { DEFAULT_SECTION_BY_SCOPE } from '@/pages/settings/registry'
 import { useAppearanceSettingsStore } from '@/stores/appearanceSettingsStore'
 import { useEditorSettingsStore } from '@/stores/editorSettingsStore'
+import { useKeybindingsStore } from '@/stores/keybindingsStore'
 import { useProjectStore } from '@/stores/projectStore'
 import type { AgentTemplate } from '@/types/agent'
 import type { Project } from '@/types/type'
@@ -74,6 +76,7 @@ export const useAppLayoutStore = defineStore('appLayout', () => {
     // Loaded up front: the saved font applies to terminals opened before any editor.
     useEditorSettingsStore().load()
     useAppearanceSettingsStore().load()
+    useKeybindingsStore().load()
 
     const showProjectSearch = ref(false)
     const showEngineeringManagerSettings = ref(false)
@@ -221,16 +224,16 @@ export const useAppLayoutStore = defineStore('appLayout', () => {
         queryCache.invalidateQueries({ key: PROJECTS_QUERY_KEY })
     }
 
-    function onKeyDown(e: KeyboardEvent) {
-        if ((e.metaKey || e.ctrlKey) && e.key === 'p') {
-            e.preventDefault()
-            showProjectSearch.value = !showProjectSearch.value
-        } else if ((e.metaKey || e.ctrlKey) && e.key === ',') {
-            e.preventDefault()
-            if (!settingsSection.value) openSettings()
-        }
-    }
-    // Scoped to xterm so forms, inputs and the editor keep Enter/Tab/arrow behaviour.
+    useKeybinding('files', () => {
+        showProjectSearch.value = !showProjectSearch.value
+    })
+    useKeybinding(
+        'settings',
+        () => {
+            openSettings()
+        },
+        { when: () => !settingsSection.value },
+    )
     function blockTerminalNavKeys(e: KeyboardEvent) {
         if (!TERMINAL_NAV_KEYS.includes(e.key)) return
         if (e.target instanceof Element && e.target.closest('.xterm')) e.preventDefault()
@@ -239,11 +242,9 @@ export const useAppLayoutStore = defineStore('appLayout', () => {
         if (terminals.sessions.size > 0) e.preventDefault()
     }
 
-    window.addEventListener('keydown', onKeyDown)
     document.addEventListener('keydown', blockTerminalNavKeys)
     window.addEventListener('beforeunload', warnOnUnload)
     onScopeDispose(() => {
-        window.removeEventListener('keydown', onKeyDown)
         document.removeEventListener('keydown', blockTerminalNavKeys)
         window.removeEventListener('beforeunload', warnOnUnload)
     })

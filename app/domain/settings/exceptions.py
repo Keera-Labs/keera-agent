@@ -15,3 +15,7 @@ class TerminalSettingsValidationError(SettingsError):
         super().__init__(message)
         self.message = message
         self.errors = errors or {"error": message}
+
+
+class SettingsValidationError(SettingsError):
+    pass

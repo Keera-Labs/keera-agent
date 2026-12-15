@@ -4,6 +4,7 @@ import AiModelsSection from './AiModelsSection.vue'
 import EditorSection from './EditorSection.vue'
 import GeneralSettingsSection from './GeneralSettingsSection.vue'
 import GlobalMcpServersSection from './GlobalMcpServersSection.vue'
+import KeybindingsSection from './KeybindingsSection.vue'
 import PluginsTab from './PluginsTab.vue'
 import ProjectCommandsSection from './ProjectCommandsSection.vue'
 import ProjectGeneralSection from './ProjectGeneralSection.vue'
@@ -134,9 +135,7 @@ export const GLOBAL_SETTINGS_GROUPS: SettingsNavGroup[] = [
                 group: 'app',
                 scope: 'global',
                 iconPath: SECTION_ICONS.keybindings,
-                component: SettingsPlaceholder,
-                placeholder: true,
-                description: 'Keyboard shortcut configuration will appear here.',
+                component: KeybindingsSection,
             },
         ],
     },

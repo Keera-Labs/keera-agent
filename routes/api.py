@@ -30,6 +30,9 @@ from app.application.api.settings.controllers import (
     open_directory_controller as settings_open_directory_controller,
 )
 from app.application.api.settings.controllers import (
+    keybindings_controller as settings_keybindings_controller,
+)
+from app.application.api.settings.controllers import (
     summary_controller as settings_summary_controller,
 )
 from app.application.api.settings.controllers import (
@@ -64,6 +67,8 @@ router.post("/api/settings/reset", settings_reset_controller.store)
 router.post("/api/settings/open-directory", settings_open_directory_controller.store)
 router.get("/api/settings/terminal", settings_terminal_controller.show)
 router.patch("/api/settings/terminal", settings_terminal_controller.update)
+router.get("/api/settings/keybindings", settings_keybindings_controller.show)
+router.patch("/api/settings/keybindings", settings_keybindings_controller.update)
 
 router.get("/api/mcp-servers", mcp_server_controller.index)
 router.post("/api/mcp-servers", mcp_server_controller.store)

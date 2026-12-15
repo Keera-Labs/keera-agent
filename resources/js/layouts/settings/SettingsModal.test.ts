@@ -167,10 +167,12 @@ function fakeFetch(url: string, init?: RequestInit) {
 }
 
 let wrapper: VueWrapper | undefined
+const activeLayouts: ReturnType<typeof useAppLayoutStore>[] = []
 
 async function openModal(section?: string, projectSlug: string | null = null) {
     const pinia = createPinia()
     const layout = useAppLayoutStore(pinia)
+    activeLayouts.push(layout)
     layout.openSettings(section, projectSlug)
     wrapper = mount(SettingsModal, {
         attachTo: document.body,
@@ -314,6 +316,7 @@ beforeEach(() => {
 afterEach(() => {
     wrapper?.unmount()
     wrapper = undefined
+    while (activeLayouts.length > 0) activeLayouts.pop()?.$dispose()
     vi.unstubAllGlobals()
 })
 
