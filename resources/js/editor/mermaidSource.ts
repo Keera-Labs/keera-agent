@@ -12,9 +12,14 @@ const STYLE_STATEMENT_PATTERN = /^\s*(?:style|classDef|linkStyle|class|cssClass|
 const JAVASCRIPT_URL_PATTERN = /javascript:/i
 const BRACKET_LABEL_PATTERN = /\[[^[\]]*\]/g
 export const BLOCKED_DIAGRAM_MESSAGE = 'Diagram blocked: it references external resources or unsafe markup.'
+const LINE_BREAK_PATTERN = /\r\n|[\r\u000b\u000c\u0085\u2028\u2029]/g
 const SHAPE_BLOCK_START = '@{'
 const SHAPE_BLOCK_KEYS = new Set(['shape', 'label', 'pos', 'w', 'h', 'constraint', 'form', 'animate', 'animation', 'curve', 'ticket', 'assigned', 'priority'])
 const REMOTE_VALUE_PATTERN = /^\s*(?:[a-z][a-z0-9+.-]*:|\/\/|\\\\)/i
+
+function normalizeLineBreaks(text: string): string {
+    return text.replace(LINE_BREAK_PATTERN, '\n')
+}
 
 export type PreparedMermaidSource =
     | { ok: true; text: string }
@@ -102,12 +107,13 @@ function hasUnsafeShapeBlock(text: string): boolean {
         const end = findBlockEnd(text, from + SHAPE_BLOCK_START.length)
         if (end === -1) return true
         const body = text.slice(from + SHAPE_BLOCK_START.length, end)
-        for (const entry of splitOutsideQuotes(body, ',\n')) {
+        for (const entry of splitOutsideQuotes(body, ',;\n')) {
             if (entry.trim() === '') continue
             const [rawKey, ...rest] = splitOutsideQuotes(entry, ':')
             const key = unquote(rawKey).toLowerCase()
             if (rest.length === 0 || !SHAPE_BLOCK_KEYS.has(key)) return true
-            if (key !== 'label' && REMOTE_VALUE_PATTERN.test(unquote(rest.join(':')))) return true
+            if (key === 'label') continue
+            if (rest.length !== 1 || REMOTE_VALUE_PATTERN.test(unquote(rest[0]))) return true
         }
         from = text.indexOf(SHAPE_BLOCK_START, end)
     }
@@ -134,8 +140,9 @@ function hasUnsafeTag(text: string): boolean {
 }
 
 export function prepareMermaidSource(source: string): PreparedMermaidSource {
-    const text = stripFrontmatterConfig(source.replace(DIRECTIVE_PATTERN, '').replace(UNTERMINATED_DIRECTIVE_PATTERN, '')).trim()
-    const decoded = decodeEscapes(text)
+    const normalized = normalizeLineBreaks(source)
+    const text = stripFrontmatterConfig(normalized.replace(DIRECTIVE_PATTERN, '').replace(UNTERMINATED_DIRECTIVE_PATTERN, '')).trim()
+    const decoded = normalizeLineBreaks(decodeEscapes(text))
     if (hasUnsafeStyleContext(decoded) || hasUnsafeTag(decoded) || hasUnsafeShapeBlock(decoded)) {
         return { ok: false, error: BLOCKED_DIAGRAM_MESSAGE, blocked: true }
     }

@@ -34,6 +34,14 @@ const attacks: Record<string, string> = {
     'unterminated shape block': 'flowchart LR\n X@{ img: "http://evil.example/s9.png" --> Y',
     'architecture remote icon': 'architecture-beta\n  group api(cloud)[API]\n  service db(logos:aws)[Database] in api\n  service srv(http://evil.example/arch.png)[Server] in api',
     'mindmap icon': 'mindmap\n  root((Root))\n    Child\n    ::icon(http://evil.example/mm.png)\n    Other\n    ::icon(mdi mdi-home)',
+    'carriage-return separated img': 'flowchart LR\n X@{ shape: rect\r img: "http://evil.example/cr1.png" } --> Y',
+    'crlf separated img': 'flowchart LR\n X@{ shape: rect\r\n img: "http://evil.example/cr2.png" } --> Y',
+    'semicolon separated img': 'flowchart LR\n X@{ shape: rect; img: "http://evil.example/cr3.png" } --> Y',
+    'next-line separated img': 'flowchart LR\n X@{ shape: rect\u0085 img: "http://evil.example/cr4.png" } --> Y',
+    'line-separator separated img': 'flowchart LR\n X@{ shape: rect\u2028 img: "http://evil.example/cr5.png" } --> Y',
+    'paragraph-separator separated img': 'flowchart LR\n X@{ shape: rect\u2029 img: "http://evil.example/cr6.png" } --> Y',
+    'vertical-tab separated img': 'flowchart LR\n X@{ shape: rect\u000b img: "http://evil.example/cr7.png" } --> Y',
+    'form-feed separated img': 'flowchart LR\n X@{ shape: rect\u000c img: "http://evil.example/cr8.png" } --> Y',
     'markdown image label': 'flowchart LR\n X["`![x](http://evil.example/md.png)`"] --> Y',
     'katex include graphics': 'flowchart LR\n X["$$\\\\includegraphics{http://evil.example/k.png}$$"] --> Y',
 }
@@ -101,6 +109,25 @@ describe('mermaid injection resistance', () => {
         const result = await renderMermaidDiagram(source, 'light')
         expect(result.ok).toBe(true)
         if (result.ok) expect(result.svg).toContain(text)
+    })
+
+    describe.each([
+        ['CR', '\r'],
+        ['CRLF', '\r\n'],
+        ['NEL', '\u0085'],
+        ['LS', '\u2028'],
+        ['PS', '\u2029'],
+        ['VT', '\u000b'],
+        ['FF', '\u000c'],
+    ])('with %s line breaks', (_name, lineBreak) => {
+        it.each(Object.entries(attacks))('never leaks for %s', async (_attack, source) => {
+            await renderMermaidDiagram(source.replace(/\n/g, lineBreak), 'light')
+            await new Promise(resolve => setTimeout(resolve, 0))
+            observer.takeRecords()
+
+            expect(requested.filter(url => /evil/.test(url))).toEqual([])
+            expect(appendedCss.filter(css => /evil/.test(css))).toEqual([])
+        })
     })
 
     it('renders benign diagrams even when they carry directives', async () => {
@@ -187,6 +214,20 @@ describe('prepareMermaidSource', () => {
             error: 'Diagram blocked: it references external resources or unsafe markup.',
             blocked: true,
         })
+    })
+
+    it('hands Mermaid exactly the line-break-normalized text it checked', () => {
+        const prepared = prepareMermaidSource('flowchart LR\r\n A --> B\r B --> C\u2028 C --> D\u0085')
+        expect(prepared).toEqual({ ok: true, text: 'flowchart LR\n A --> B\n B --> C\n C --> D' })
+    })
+
+    it.each([
+        'flowchart LR\n X@{ shape: rect\r img: "x" } --> Y',
+        'flowchart LR\n X@{ shape: rect; img: "x" } --> Y',
+        'flowchart LR\n X@{ shape: rect img: x } --> Y',
+        'flowchart LR\n X@{ shape: rect\u2028 img: "x" } --> Y',
+    ])('rejects shape blocks with smuggled keys %j', source => {
+        expect(prepareMermaidSource(source).ok).toBe(false)
     })
 
     it('allows fragment url references and plain text URLs', () => {
