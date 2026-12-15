@@ -177,6 +177,44 @@ export function useProjectTaskRules(projectId: MaybeRefOrGetter<number | null>) 
     }
 }
 
+function extractServerError(err: unknown): string | null {
+    if (!err || typeof err !== 'object') return null
+    const record = err as Record<string, unknown>
+    if (typeof record.error === 'string' && record.error.trim()) return record.error
+    const response = record.response as Record<string, unknown> | undefined
+    const rawData = response?.data
+    if (typeof rawData === 'string') {
+        try {
+            const parsed = JSON.parse(rawData) as Record<string, unknown>
+            if (typeof parsed?.error === 'string' && parsed.error.trim()) return parsed.error
+        } catch {
+            return null
+        }
+    } else if (rawData && typeof rawData === 'object') {
+        const dataRecord = rawData as Record<string, unknown>
+        if (typeof dataRecord.error === 'string' && dataRecord.error.trim()) return dataRecord.error
+    }
+    return null
+}
+
+async function runWorkflowMutation<T>(
+    execute: (options: { onError: (errors: Record<string, string>) => void }) => Promise<T>,
+    fallbackMessage: string,
+): Promise<T> {
+    try {
+        return await execute({
+            onError: errors => {
+                const message = extractServerError(errors) ?? fallbackMessage
+                throw new Error(message, { cause: errors })
+            },
+        })
+    } catch (err) {
+        const message = extractServerError(err)
+        if (message) throw new Error(message, { cause: err })
+        throw err
+    }
+}
+
 export function useWorkflowMutations() {
     const queryCache = useQueryCache()
 
@@ -196,21 +234,30 @@ export function useWorkflowMutations() {
 
     async function createWorkflow(payload: WorkflowPayload): Promise<Workflow> {
         const request = useHttp<WorkflowPayload, WorkflowSingleResponse>(payload)
-        const response = await request.post(WORKFLOWS_URL)
+        const response = await runWorkflowMutation(
+            options => request.post(WORKFLOWS_URL, options),
+            'Failed to create workflow.',
+        )
         await invalidateGlobal()
         return normalizeWorkflowResource(response.data)
     }
 
     async function updateWorkflow(workflowId: number, payload: WorkflowPatchPayload): Promise<Workflow> {
         const request = useHttp<WorkflowPatchPayload, WorkflowSingleResponse>(payload)
-        const response = await request.patch(`${WORKFLOWS_URL}/${workflowId}`)
+        const response = await runWorkflowMutation(
+            options => request.patch(`${WORKFLOWS_URL}/${workflowId}`, options),
+            'Failed to update workflow.',
+        )
         await invalidateGlobal()
         return normalizeWorkflowResource(response.data)
     }
 
     async function deleteWorkflow(workflowId: number): Promise<void> {
         const request = useHttp<Record<string, never>, unknown>()
-        await request.delete(`${WORKFLOWS_URL}/${workflowId}`)
+        await runWorkflowMutation(
+            options => request.delete(`${WORKFLOWS_URL}/${workflowId}`, options),
+            'Failed to delete workflow.',
+        )
         await invalidateGlobal()
     }
 
@@ -219,14 +266,20 @@ export function useWorkflowMutations() {
         payload: ProjectWorkflowPayload,
     ): Promise<ResolvedProjectWorkflow> {
         const request = useHttp<ProjectWorkflowPayload, ProjectWorkflowResponse>(payload)
-        const response = await request.put(`/api/projects/${projectId}/workflow`)
+        const response = await runWorkflowMutation(
+            options => request.put(`/api/projects/${projectId}/workflow`, options),
+            'Failed to update project workflow.',
+        )
         await invalidateProject(projectId)
         return response.data
     }
 
     async function resetProjectWorkflow(projectId: number): Promise<void> {
         const request = useHttp<Record<string, never>, unknown>()
-        await request.delete(`/api/projects/${projectId}/workflow`)
+        await runWorkflowMutation(
+            options => request.delete(`/api/projects/${projectId}/workflow`, options),
+            'Failed to reset project workflow.',
+        )
         await invalidateProject(projectId)
     }
 
@@ -237,7 +290,10 @@ export function useWorkflowMutations() {
         const request = useHttp<{ task_rules: 'warn' | 'enforce' }, ProjectTaskRulesResponse>({
             task_rules: taskRules,
         })
-        const response = await request.put(`/api/projects/${projectId}/task-rules`)
+        const response = await runWorkflowMutation(
+            options => request.put(`/api/projects/${projectId}/task-rules`, options),
+            'Failed to update task rules.',
+        )
         await Promise.all([
             queryCache.invalidateQueries({ key: [...projectTaskRulesQueryKey(projectId)] }),
             queryCache.invalidateQueries({ key: SETTINGS_SUMMARY_QUERY_KEY }),

@@ -28,7 +28,12 @@ class WorkflowUpdateAction:
             updates["name"] = cleaned_name
 
         if "slug" in self.fields and self.fields["slug"] is not None:
-            candidate_slug = slugify_workflow_name(str(self.fields["slug"]))
+            raw_slug = str(self.fields["slug"]).strip()
+            if not raw_slug:
+                raise WorkflowValidationError("Workflow slug cannot be empty.")
+            candidate_slug = slugify_workflow_name(raw_slug)
+            if bool(workflow.is_builtin) and candidate_slug != str(workflow.slug):
+                raise WorkflowConflictError("Built-in workflow slugs cannot be changed.")
             existing = await self.workflows.find_by_slug(candidate_slug)
             if existing is not None and int(existing.id) != int(workflow.id):
                 raise WorkflowConflictError(f"Workflow slug '{candidate_slug}' already exists.")
