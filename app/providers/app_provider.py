@@ -77,6 +77,10 @@ class AppProvider(Provider):
 
             await SeedBuiltinTemplatesAction().execute()
 
+            from app.domain.workflows.actions.workflow_seed_action import WorkflowSeedAction
+
+            await WorkflowSeedAction.prepare().handle()
+
             from app.actions.statusline_settings_write_action import StatuslineSettingsWriteAction
 
             try:

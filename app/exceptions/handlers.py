@@ -3,6 +3,7 @@ from fastapi.responses import JSONResponse
 from fastapi_startkit.masoniteorm.exceptions import ModelNotFoundException
 
 from app.domain.agents.exceptions import EngineeringManagerValidationError
+from app.domain.workflows.exceptions import WorkflowConflictError, WorkflowValidationError
 from app.exceptions.agent_question_conflict_error import AgentQuestionConflictError
 from app.exceptions.agent_question_invalid_answer_error import AgentQuestionInvalidAnswerError
 
@@ -37,6 +38,16 @@ async def engineering_manager_validation_handler(
     return JSONResponse({"error": message, "errors": {"error": message}}, status_code=422)
 
 
+async def workflow_validation_handler(
+    request: Request, exc: WorkflowValidationError
+) -> JSONResponse:
+    return JSONResponse({"error": str(exc)}, status_code=422)
+
+
+async def workflow_conflict_handler(request: Request, exc: WorkflowConflictError) -> JSONResponse:
+    return JSONResponse({"error": str(exc)}, status_code=409)
+
+
 def register_exception_handlers(app) -> None:
     app.add_exception_handler(ModelNotFoundException, model_not_found_handler)
     app.add_exception_handler(AgentQuestionConflictError, agent_question_conflict_handler)
@@ -46,3 +57,5 @@ def register_exception_handlers(app) -> None:
     app.add_exception_handler(
         EngineeringManagerValidationError, engineering_manager_validation_handler
     )
+    app.add_exception_handler(WorkflowValidationError, workflow_validation_handler)
+    app.add_exception_handler(WorkflowConflictError, workflow_conflict_handler)
