@@ -175,7 +175,6 @@ export function useGlobalPlugins() {
 export function useProjectPlugins(projectId: MaybeRefOrGetter<number | null>) {
     const queryCache = useQueryCache()
     const listHttp = useHttp<Record<string, never>, ProjectPluginsResponse>()
-    const patchHttp = useHttp<ProjectPluginPatchPayload, ProjectPluginResponse>({})
     const deleteHttp = useHttp<Record<string, never>, void>()
 
     const enabled = () => toValue(projectId) !== null
@@ -212,10 +211,10 @@ export function useProjectPlugins(projectId: MaybeRefOrGetter<number | null>) {
         }) => {
             const id = toValue(projectId)
             if (id === null) throw new Error('No project selected.')
-            delete patchHttp.enabled
-            delete patchHttp.config
-            if ('enabled' in payload) patchHttp.enabled = payload.enabled
-            if ('config' in payload) patchHttp.config = payload.config
+            const body: ProjectPluginPatchPayload = {}
+            if ('enabled' in payload) body.enabled = payload.enabled
+            if ('config' in payload) body.config = payload.config
+            const patchHttp = useHttp<ProjectPluginPatchPayload, ProjectPluginResponse>(body)
             const response = await patchHttp.patch(`/api/projects/${id}/plugins/${slug}`, {
                 onError: errors => {
                     throw extractHttpError(errors, 'Could not update project plugin.')
