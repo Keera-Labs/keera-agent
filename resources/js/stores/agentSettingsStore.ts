@@ -1,6 +1,8 @@
 import { router } from '@inertiajs/vue3'
+import { useQueryCache } from '@pinia/colada'
 import { defineStore, storeToRefs } from 'pinia'
 import { computed, ref } from 'vue'
+import { GLOBAL_SETTINGS_QUERY_KEY, updateGlobalSettings } from '@/queries/globalSettingsQuery'
 import { useAppLayoutStore } from '@/stores/appLayoutStore'
 import type { SaveState } from '@/stores/editorSettingsStore'
 
@@ -10,10 +12,9 @@ export const MAX_AGENTS = 100
 export const clampMaxAgents = (value: number) =>
     Math.min(MAX_AGENTS, Math.max(MIN_AGENTS, Math.round(value) || MIN_AGENTS))
 
-/** Draft of the global agent limit, saved by the Settings modal footer. */
 export const useAgentSettingsStore = defineStore('agentSettings', () => {
     const { maxAgentsPerProject } = storeToRefs(useAppLayoutStore())
-    // Null while unedited, so the field follows the saved limit when it reloads from props.
+    const queryCache = useQueryCache()
     const draft = ref<number | null>(null)
     const saveState = ref<SaveState>('idle')
     const error = ref('')
@@ -30,20 +31,16 @@ export const useAgentSettingsStore = defineStore('agentSettings', () => {
         saveState.value = 'saving'
         error.value = ''
         try {
-            const res = await fetch('/api/global-settings', {
-                method: 'PATCH',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ max_agents_per_project: maxAgents.value }),
+            const data = await updateGlobalSettings({
+                max_agents_per_project: maxAgents.value,
             })
-            const data = await res.json().catch(() => ({}))
-            if (!res.ok) throw new Error(data.error ?? 'Could not save the agent limit')
-            // Set immediately so the add-agent limit warning updates before the reload lands.
             maxAgentsPerProject.value = data.max_agents_per_project ?? maxAgents.value
             draft.value = null
             saveState.value = 'saved'
+            await queryCache.invalidateQueries({ key: GLOBAL_SETTINGS_QUERY_KEY })
             router.reload({ only: ['global_settings'] })
         } catch (e) {
-            error.value = e instanceof Error ? e.message : 'Network error'
+            error.value = e instanceof Error ? e.message : 'Could not save the agent limit'
             saveState.value = 'error'
         }
     }

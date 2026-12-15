@@ -29,6 +29,9 @@ class Provider(ABC):
     display_name: str
     default_models: tuple[str, ...]
     thinking_levels: tuple[str, ...] = ()
+    default_config_dir: str = ""
+    cli_binaries: tuple[str, ...] = ()
+    cli_label: str = ""
 
     @abstractmethod
     def build_command(self, command: ProviderCommand) -> str:

@@ -1,8 +1,14 @@
 from typing import Optional
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.constant.command_kind import CommandKind
+
+
+def _normalize_line_endings(value: object) -> object:
+    if isinstance(value, str):
+        return value.replace("\r\n", "\n").replace("\r", "\n")
+    return value
 
 
 class CommandStoreRequest(BaseModel):
@@ -15,6 +21,11 @@ class CommandStoreRequest(BaseModel):
     shortcut: str = ""
     kind: CommandKind = CommandKind.RUN
 
+    @field_validator("command", mode="before")
+    @classmethod
+    def normalize_command_newlines(cls, value: object) -> object:
+        return _normalize_line_endings(value)
+
 
 class CommandUpdateRequest(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, use_enum_values=True)
@@ -25,6 +36,11 @@ class CommandUpdateRequest(BaseModel):
     category: Optional[str] = None
     shortcut: Optional[str] = None
     kind: Optional[CommandKind] = None
+
+    @field_validator("command", mode="before")
+    @classmethod
+    def normalize_command_newlines(cls, value: object) -> object:
+        return _normalize_line_endings(value)
 
 
 class CommandRunStoreRequest(BaseModel):

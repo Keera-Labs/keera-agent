@@ -149,6 +149,30 @@ class TestCommandController(TestCase, DatabaseTransaction):
         listed = (await self.get(f"/api/projects/{self.project.id}/commands")).json()["data"]
         self.assertEqual(listed[0]["attributes"]["command"], MULTI_LINE_SCRIPT)
 
+    async def test_store_and_update_normalize_crlf_line_endings(self):
+        crlf_script = "uv run python artisan db:migrate --env=testing\r\nuv run pytest -q\r\n"
+        expected = "uv run python artisan db:migrate --env=testing\nuv run pytest -q"
+
+        created = await self.post(
+            f"/api/projects/{self.project.id}/commands",
+            json={"label": "Reset & test", "command": crlf_script},
+        )
+        created.assert_ok()
+        command_id = int(created.json()["data"]["id"])
+        self.assertEqual(created.json()["data"]["attributes"]["command"], expected)
+        self.assertEqual((await Command.find(command_id)).command, expected)
+
+        updated_script = "npm run types:check\r\nnpm run test:frontend"
+        updated = await self.patch(
+            f"/api/commands/{command_id}",
+            json={"command": updated_script},
+        )
+        updated.assert_ok()
+        self.assertEqual(
+            updated.json()["data"]["attributes"]["command"],
+            "npm run types:check\nnpm run test:frontend",
+        )
+
     async def test_store_rejects_an_empty_or_whitespace_only_script(self):
         for script in ["", "   ", "\n\t\n  \n"]:
             with self.subTest(script=script):

@@ -23,7 +23,10 @@ export function tileForeground(hex: string): string {
     return luminance > 160 ? '#2A1F00' : '#FFFFFF'
 }
 
-export function projectTileColors(slug: string): TileColors {
+export function projectTileColors(slug: string, color?: string | null): TileColors {
+    if (color && /^#[0-9a-fA-F]{6}$/.test(color)) {
+        return { bg: color, fg: tileForeground(color) }
+    }
     let hash = 0
     for (let i = 0; i < slug.length; i++) {
         hash = (hash * 31 + slug.charCodeAt(i)) >>> 0

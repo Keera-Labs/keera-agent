@@ -21,8 +21,11 @@ class AgentCreateAction:
     @staticmethod
     async def resolve_provider(project_id: int, request: AgentStoreRequest, settings: dict) -> None:
         default_provider = settings["default_provider"]
-        if "provider" not in request.model_fields_set:
-            request.provider = await AgentCreateAction._unspecified_provider(project_id, settings)
+        enabled = settings.get("provider_enabled", {})
+        if "provider" not in request.model_fields_set or request.provider == "auto":
+            request.provider = await AgentCreateAction._unspecified_provider(
+                project_id, request, settings
+            )
         elif (
             settings.get("enforce_default_provider", False) and request.provider != default_provider
         ):
@@ -30,14 +33,42 @@ class AgentCreateAction:
                 f"Provider {request.provider} is not allowed: settings enforce default provider "
                 f"{default_provider}"
             )
+        elif not enabled.get(request.provider, True):
+            raise ValueError(f"Provider {request.provider} is disabled in settings")
 
     @staticmethod
-    async def _unspecified_provider(project_id: int, settings: dict) -> str:
-        if settings.get("provider_distribution") != "even":
+    async def _unspecified_provider(
+        project_id: int, request: AgentStoreRequest, settings: dict
+    ) -> str:
+        if settings.get("enforce_default_provider", False):
             return settings["default_provider"]
-        return await ProviderDistributionAction(
-            project_id, settings["distribution_providers"]
-        ).execute()
+        mode = settings.get("provider_distribution", "default")
+        enabled = settings.get("provider_enabled", {})
+        if mode == "even":
+            candidates = [
+                slug for slug in settings["distribution_providers"] if enabled.get(slug, True)
+            ]
+            if not candidates:
+                return settings["default_provider"]
+            return await ProviderDistributionAction(project_id, candidates).execute()
+        if mode == "auto":
+            complexity = (
+                request.complexity.value
+                if hasattr(request.complexity, "value")
+                else str(request.complexity)
+            )
+            provider_models = settings.get("provider_models", {})
+            complexity_models = settings.get("complexity_models", {})
+            candidates = [
+                slug
+                for slug, models in provider_models.items()
+                if enabled.get(slug, True)
+                and complexity_models.get(slug, {}).get(complexity) in models
+            ]
+            if not candidates:
+                return settings["default_provider"]
+            return await ProviderDistributionAction(project_id, candidates).execute()
+        return settings["default_provider"]
 
     async def execute(self) -> Agent:
         from app.controllers.agent_controller import _default_permissions
@@ -60,6 +91,12 @@ class AgentCreateAction:
 
         req = self.request
         await self.resolve_provider(self.project_id, req, settings)
+        if req.thinking_level is not None:
+            from app.controllers.global_settings_controller import thinking_level_error
+
+            thinking_err = thinking_level_error(req.provider, req.thinking_level)
+            if thinking_err:
+                raise ValueError(thinking_err)
 
         provider_models = settings.get("provider_models", {})
         available_models = provider_models.get(req.provider, [])

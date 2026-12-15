@@ -1,8 +1,11 @@
+import asyncio
+
 from fastapi import Request
 from fastapi.responses import RedirectResponse
 from fastapi_startkit.inertia.inertia import Inertia
 
 from app.controllers.global_settings_controller import read_global_settings
+from app.infrastructure.ai.cli_status import attach_cli_status
 from app.models.Agent import Agent
 from app.models.Project import Project
 from app.models.Workspace import Workspace
@@ -40,12 +43,16 @@ async def _shared_props(**extra) -> dict:
             "workspace_id": int(p.workspace_id) if p.workspace_id is not None else None,
             "claude_status": p.claude_status,
             "system_prompt": p.system_prompt,
+            "color": getattr(p, "color", None),
+            "base_branch": getattr(p, "base_branch", None),
+            "worktrees_dir": getattr(p, "worktrees_dir", None),
+            "worktree_copy_paths": p.worktree_copy_paths or [],
         }
         for p in all_projects
     ]
 
     return {
-        "global_settings": await read_global_settings(),
+        "global_settings": await asyncio.to_thread(attach_cli_status, await read_global_settings()),
         "workspaces": workspaces,
         "projects": projects,
         **extra,

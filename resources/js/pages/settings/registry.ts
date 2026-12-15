@@ -1,10 +1,18 @@
 import type { Component } from 'vue'
-import LegacyAgentsSection from './LegacyAgentsSection.vue'
-import LegacyEditorSection from './LegacyEditorSection.vue'
+import AgentsSection from './AgentsSection.vue'
+import AiModelsSection from './AiModelsSection.vue'
+import EditorSection from './EditorSection.vue'
+import GeneralSettingsSection from './GeneralSettingsSection.vue'
+import GlobalMcpServersSection from './GlobalMcpServersSection.vue'
+import KeybindingsSection from './KeybindingsSection.vue'
 import PluginsTab from './PluginsTab.vue'
 import ProjectCommandsSection from './ProjectCommandsSection.vue'
-import ProvidersTab from './ProvidersTab.vue'
-import SettingsPlaceholder from './SettingsPlaceholder.vue'
+import ProjectGeneralSection from './ProjectGeneralSection.vue'
+import ProjectMcpServersSection from './ProjectMcpServersSection.vue'
+import ProjectPluginsSection from './ProjectPluginsSection.vue'
+import ProjectWorkflowSection from './ProjectWorkflowSection.vue'
+import TerminalSection from './TerminalSection.vue'
+import WorkflowsSection from './WorkflowsSection.vue'
 
 export type SettingsScope = 'global' | 'project'
 
@@ -55,7 +63,7 @@ export const GLOBAL_SETTINGS_GROUPS: SettingsNavGroup[] = [
                 group: 'ai',
                 scope: 'global',
                 iconPath: SECTION_ICONS.models,
-                component: ProvidersTab,
+                component: AiModelsSection,
             },
             {
                 id: 'agents',
@@ -63,7 +71,7 @@ export const GLOBAL_SETTINGS_GROUPS: SettingsNavGroup[] = [
                 group: 'ai',
                 scope: 'global',
                 iconPath: SECTION_ICONS.agents,
-                component: LegacyAgentsSection,
+                component: AgentsSection,
             },
             {
                 id: 'mcp',
@@ -71,9 +79,7 @@ export const GLOBAL_SETTINGS_GROUPS: SettingsNavGroup[] = [
                 group: 'ai',
                 scope: 'global',
                 iconPath: SECTION_ICONS.mcp,
-                component: SettingsPlaceholder,
-                placeholder: true,
-                description: 'Global MCP server configuration will appear here.',
+                component: GlobalMcpServersSection,
             },
             {
                 id: 'workflows',
@@ -81,9 +87,7 @@ export const GLOBAL_SETTINGS_GROUPS: SettingsNavGroup[] = [
                 group: 'ai',
                 scope: 'global',
                 iconPath: SECTION_ICONS.workflows,
-                component: SettingsPlaceholder,
-                placeholder: true,
-                description: 'Global workflow definitions will appear here.',
+                component: WorkflowsSection,
             },
         ],
     },
@@ -99,9 +103,7 @@ export const GLOBAL_SETTINGS_GROUPS: SettingsNavGroup[] = [
                 group: 'app',
                 scope: 'global',
                 iconPath: SECTION_ICONS.general,
-                component: SettingsPlaceholder,
-                placeholder: true,
-                description: 'General application preferences will appear here.',
+                component: GeneralSettingsSection,
             },
             {
                 id: 'editor',
@@ -109,7 +111,7 @@ export const GLOBAL_SETTINGS_GROUPS: SettingsNavGroup[] = [
                 group: 'app',
                 scope: 'global',
                 iconPath: SECTION_ICONS.editor,
-                component: LegacyEditorSection,
+                component: EditorSection,
             },
             {
                 id: 'terminal',
@@ -117,9 +119,7 @@ export const GLOBAL_SETTINGS_GROUPS: SettingsNavGroup[] = [
                 group: 'app',
                 scope: 'global',
                 iconPath: SECTION_ICONS.terminal,
-                component: SettingsPlaceholder,
-                placeholder: true,
-                description: 'Terminal shell and profile preferences will appear here.',
+                component: TerminalSection,
             },
             {
                 id: 'plugins',
@@ -135,9 +135,7 @@ export const GLOBAL_SETTINGS_GROUPS: SettingsNavGroup[] = [
                 group: 'app',
                 scope: 'global',
                 iconPath: SECTION_ICONS.keybindings,
-                component: SettingsPlaceholder,
-                placeholder: true,
-                description: 'Keyboard shortcut configuration will appear here.',
+                component: KeybindingsSection,
             },
         ],
     },
@@ -156,9 +154,7 @@ export const PROJECT_SETTINGS_GROUPS: SettingsNavGroup[] = [
                 group: 'project',
                 scope: 'project',
                 iconPath: SECTION_ICONS.general,
-                component: SettingsPlaceholder,
-                placeholder: true,
-                description: 'Project metadata, base branch, and repository settings will appear here.',
+                component: ProjectGeneralSection,
                 summaryKey: 'general',
             },
             {
@@ -176,9 +172,7 @@ export const PROJECT_SETTINGS_GROUPS: SettingsNavGroup[] = [
                 group: 'project',
                 scope: 'project',
                 iconPath: SECTION_ICONS.plugins,
-                component: SettingsPlaceholder,
-                placeholder: true,
-                description: 'Per-project plugin overrides will appear here.',
+                component: ProjectPluginsSection,
                 summaryKey: 'plugins',
             },
         ],
@@ -195,9 +189,7 @@ export const PROJECT_SETTINGS_GROUPS: SettingsNavGroup[] = [
                 group: 'ai',
                 scope: 'project',
                 iconPath: SECTION_ICONS.agents,
-                component: SettingsPlaceholder,
-                placeholder: true,
-                description: 'Project agent prompt and template overrides will appear here.',
+                component: AgentsSection,
                 summaryKey: 'agents',
             },
             {
@@ -206,9 +198,7 @@ export const PROJECT_SETTINGS_GROUPS: SettingsNavGroup[] = [
                 group: 'ai',
                 scope: 'project',
                 iconPath: SECTION_ICONS.mcp,
-                component: SettingsPlaceholder,
-                placeholder: true,
-                description: 'Project MCP server overrides will appear here.',
+                component: ProjectMcpServersSection,
                 summaryKey: 'mcp',
             },
             {
@@ -217,9 +207,7 @@ export const PROJECT_SETTINGS_GROUPS: SettingsNavGroup[] = [
                 group: 'ai',
                 scope: 'project',
                 iconPath: SECTION_ICONS.workflow,
-                component: SettingsPlaceholder,
-                placeholder: true,
-                description: 'Project workflow selection and custom steps will appear here.',
+                component: ProjectWorkflowSection,
                 summaryKey: 'workflow',
             },
         ],

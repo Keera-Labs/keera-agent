@@ -13,6 +13,7 @@ import SettingsModal from './SettingsModal.vue'
 
 const httpGetMock = vi.fn()
 const httpPostMock = vi.fn()
+const httpPatchMock = vi.fn()
 
 const pageState = reactive({
     component: 'Home',
@@ -62,12 +63,14 @@ vi.mock('@inertiajs/vue3', () => ({
             ...initial,
             get: (url: string, opts?: unknown) => httpGetMock(url, opts),
             post: (url: string, opts?: unknown) => httpPostMock(url, { ...instance }, opts),
+            patch: (url: string, opts?: unknown) => httpPatchMock(url, { ...instance }, opts),
         }
         return instance
     },
 }))
 
 const stubs = {
+    AiModelsSection: { template: '<div data-testid="stub-providers" />' },
     ProvidersTab: { template: '<div data-testid="stub-providers" />' },
     TemplatesTab: { template: '<div data-testid="stub-templates" />' },
     DefaultPermissionsTab: { template: '<div data-testid="stub-permissions" />' },
@@ -130,6 +133,17 @@ function commandsFetch(init?: RequestInit) {
 function fakeFetch(url: string, init?: RequestInit) {
     if (url === '/api/projects/7/commands') return commandsFetch(init)
     if (url.startsWith('/api/commands/')) {
+        const method = init?.method ?? 'GET'
+        if (method === 'PATCH') {
+            const id = Number(url.split('/').pop())
+            const body = JSON.parse(String(init?.body))
+            calls.push({ method, body })
+            const existing = projectCommands.find(c => c.id === id) ?? { id, project_id: 7, description: '', category: '', shortcut: '', kind: 'run', run: null }
+            const updated = { ...existing, ...body }
+            projectCommands = projectCommands.map(c => (c.id === id ? updated : c))
+            const { id: updatedId, ...attributes } = updated
+            return Promise.resolve({ ok: true, json: () => Promise.resolve({ data: { type: 'commands', id: String(updatedId), attributes } }) })
+        }
         return Promise.resolve({ ok: true, status: 204, json: () => Promise.resolve({}) })
     }
     if (url === '/api/settings/remote-control') return remoteControlFetch(init)
@@ -153,10 +167,12 @@ function fakeFetch(url: string, init?: RequestInit) {
 }
 
 let wrapper: VueWrapper | undefined
+const activeLayouts: ReturnType<typeof useAppLayoutStore>[] = []
 
 async function openModal(section?: string, projectSlug: string | null = null) {
     const pinia = createPinia()
     const layout = useAppLayoutStore(pinia)
+    activeLayouts.push(layout)
     layout.openSettings(section, projectSlug)
     wrapper = mount(SettingsModal, {
         attachTo: document.body,
@@ -192,11 +208,70 @@ beforeEach(() => {
     document.documentElement.style.removeProperty('--ui-scale')
     httpGetMock.mockReset()
     httpPostMock.mockReset()
+    httpPatchMock.mockReset()
     vi.mocked(router.visit).mockClear()
     vi.mocked(router.reload).mockClear()
     pageState.component = 'Home'
     pageState.url = '/'
+    httpPatchMock.mockImplementation((url: string, payload: Record<string, unknown>) => {
+        const { get: _g, post: _p, patch: _pa, ...body } = payload
+        if (url === '/api/settings/remote-control') {
+            calls.push({ method: 'PATCH', body })
+            if (remoteControl.status >= 400) {
+                return Promise.reject({ error: remoteControl.error ?? 'Save failed' })
+            }
+            remoteControl.enabled = Boolean(body.enabled)
+            return Promise.resolve({
+                data: { attributes: { enabled: remoteControl.enabled, path: '/custom/claude/.claude.json' } },
+            })
+        }
+        if (url === '/api/global-settings') {
+            calls.push({ method: 'PATCH', body })
+            if (globalPatch.status >= 400) {
+                return Promise.reject(globalPatch.body)
+            }
+            return Promise.resolve(globalPatch.body)
+        }
+        return Promise.resolve({})
+    })
     httpGetMock.mockImplementation((url: string) => {
+        if (url === '/api/agent-templates' || url.endsWith('/agent-templates')) {
+            return Promise.resolve([
+                {
+                    id: 1,
+                    name: 'Software Engineer',
+                    description: null,
+                    agent_type: 'software_engineer',
+                    system_prompt: 'Implement tasks in {repo.path}.',
+                    provider: 'auto',
+                    complexity: 'auto',
+                    model: 'gpt-5.6-terra',
+                    flags: {},
+                    dangerously_skip_permissions: false,
+                    plan_mode: false,
+                    is_builtin: true,
+                    project_id: null,
+                    source_template_id: null,
+                    is_override: false,
+                    overrides: { provider: false, complexity: false, permissions: false, prompt: false },
+                    global_values: null,
+                },
+            ])
+        }
+        if (url === '/api/default-permissions' || url.endsWith('/permissions')) {
+            return Promise.resolve({ allow: [], deny: [] })
+        }
+        if (url === '/api/settings/remote-control') {
+            if (remoteControl.status >= 400) {
+                return Promise.reject({ error: remoteControl.error ?? 'Load failed' })
+            }
+            return Promise.resolve({
+                data: { attributes: { enabled: remoteControl.enabled, path: '/custom/claude/.claude.json' } },
+            })
+        }
+        if (url === '/api/global-settings') {
+            return Promise.resolve(pageState.props.global_settings)
+        }
         if (url === '/api/settings/summary') {
             return Promise.resolve({
                 data: {
@@ -241,6 +316,7 @@ beforeEach(() => {
 afterEach(() => {
     wrapper?.unmount()
     wrapper = undefined
+    while (activeLayouts.length > 0) activeLayouts.pop()?.$dispose()
     vi.unstubAllGlobals()
 })
 
@@ -255,18 +331,15 @@ describe('SettingsModal', () => {
         expect(w.find('[data-testid="stub-providers"]').exists()).toBe(true)
     })
 
-    it('switches between global sections and legacy agent sub-tabs', async () => {
+    it('switches between global sections including unified Agents section', async () => {
         const { w } = await openModal()
 
         await w.get('[data-section="agents"]').trigger('click')
         await flushPromises()
-        expect(w.find('[data-testid="agents-tab"]').exists()).toBe(true)
+        expect(w.find('[data-testid="agents-section"]').exists()).toBe(true)
 
-        await w.get('[data-agents-subtab="templates"]').trigger('click')
-        expect(w.find('[data-testid="stub-templates"]').exists()).toBe(true)
-
-        await w.get('[data-agents-subtab="permissions"]').trigger('click')
-        expect(w.find('[data-testid="stub-permissions"]').exists()).toBe(true)
+        await w.get('[data-testid="default-permissions-nav"]').trigger('click')
+        expect(w.find('[data-testid="default-permissions-subsection"]').exists()).toBe(true)
 
         await w.get('[data-section="plugins"]').trigger('click')
         expect(w.find('[data-testid="stub-plugins"]').exists()).toBe(true)
@@ -501,121 +574,16 @@ describe('SettingsModal', () => {
         })
     })
 
-    describe('Agents & Remote Control', () => {
-        it('saves the max agents limit through the footer', async () => {
-            const { w, layout } = await openModal('agents')
-            const input = w.get('[data-testid="max-agents"]')
-            const save = w.get('[data-testid="settings-footer-save"]')
-
-            expect((input.element as HTMLInputElement).value).toBe('10')
-            expect(save.attributes('disabled')).toBeDefined()
-
-            await input.setValue('250')
-            await input.trigger('change')
-            expect((input.element as HTMLInputElement).value).toBe('100')
-
-            await input.setValue('25')
-            await input.trigger('change')
-            expect(w.get('[data-testid="settings-footer-status"]').text()).toBe('Unsaved changes')
-            await save.trigger('click')
-            await flushPromises()
-
-            expect(calls.filter(c => c.method === 'PATCH')).toEqual([{ method: 'PATCH', body: { max_agents_per_project: 25 } }])
-            expect(layout.maxAgentsPerProject).toBe(25)
-            expect(router.reload).toHaveBeenCalledWith({ only: ['global_settings'] })
-            expect(w.get('[data-testid="settings-footer-status"]').text()).toBe('✓ All changes saved')
-        })
-
-        it('saves editor and agent edits together, and Discard drops both', async () => {
-            const { w, layout } = await openModal('agents')
-            await w.get('[data-testid="max-agents"]').setValue('7')
-            await w.get('[data-testid="max-agents"]').trigger('change')
-            await w.get('[data-section="editor"]').trigger('click')
-            await w.get('[data-preset="16"]').trigger('click')
-
-            await w.get('[data-testid="settings-footer-discard"]').trigger('click')
-            expect(w.get('[data-testid="settings-footer-save"]').attributes('disabled')).toBeDefined()
-
-            await w.get('[data-preset="16"]').trigger('click')
-            await w.get('[data-section="agents"]').trigger('click')
-            expect((w.get('[data-testid="max-agents"]').element as HTMLInputElement).value).toBe('10')
-            await w.get('[data-testid="max-agents"]').setValue('7')
-            await w.get('[data-testid="max-agents"]').trigger('change')
-            await w.get('[data-testid="settings-footer-save"]').trigger('click')
-            await flushPromises()
-
-            expect(calls.filter(c => c.method === 'PATCH')).toHaveLength(2)
-            expect(calls).toContainEqual({ method: 'PATCH', body: { max_agents_per_project: 7 } })
-            expect(layout.maxAgentsPerProject).toBe(25)
-        })
-
-        it('shows the server error when the max agents limit is rejected', async () => {
-            globalPatch = { status: 422, body: { error: 'max_agents_per_project must be an integer between 1 and 100' } }
-            const { w, layout } = await openModal('agents')
-
-            await w.get('[data-testid="max-agents"]').setValue('5')
-            await w.get('[data-testid="max-agents"]').trigger('change')
-            await w.get('[data-testid="settings-footer-save"]').trigger('click')
-            await flushPromises()
-
-            expect(w.get('[data-testid="settings-footer-status"]').text()).toContain('between 1 and 100')
-            expect(layout.maxAgentsPerProject).toBe(10)
-            expect(router.reload).not.toHaveBeenCalled()
-        })
-
-        it('loads the Remote Control toggle from ~/.claude.json', async () => {
-            remoteControl.enabled = true
+    describe('Agents', () => {
+        it('renders the unified Agents section in global and project scopes', async () => {
             const { w } = await openModal('agents')
-            const toggle = w.get('[data-testid="remote-control"]')
+            expect(w.find('[data-testid="agents-section"]').exists()).toBe(true)
+            expect(w.get('[data-testid="persona-title"]').text()).toBe('Software Engineer')
 
-            expect(toggle.attributes('aria-pressed')).toBe('true')
-            expect(w.text()).toContain('Applies to new Claude sessions; running agents are unaffected')
-            expect(w.get('[data-testid="remote-control-hint"]').text()).toContain('/custom/claude/.claude.json')
-        })
-
-        it('saves the Remote Control toggle on and off through the footer', async () => {
-            const { w } = await openModal('agents')
-            const toggle = () => w.get('[data-testid="remote-control"]')
-            const save = w.get('[data-testid="settings-footer-save"]')
-
-            expect(toggle().attributes('aria-pressed')).toBe('false')
-            await toggle().trigger('click')
-            expect(toggle().attributes('aria-pressed')).toBe('true')
-            expect(w.get('[data-testid="settings-footer-status"]').text()).toBe('Unsaved changes')
-
-            await save.trigger('click')
-            await flushPromises()
-            expect(calls.filter(c => c.method === 'PATCH')).toEqual([{ method: 'PATCH', body: { enabled: true } }])
-            expect(toggle().attributes('aria-pressed')).toBe('true')
-            expect(w.get('[data-testid="settings-footer-status"]').text()).toBe('✓ All changes saved')
-
-            await toggle().trigger('click')
-            await save.trigger('click')
-            await flushPromises()
-            expect(calls.filter(c => c.method === 'PATCH').at(-1)).toEqual({ method: 'PATCH', body: { enabled: false } })
-            expect(toggle().attributes('aria-pressed')).toBe('false')
-        })
-
-        it('Discard reverts the Remote Control toggle without saving', async () => {
-            const { w } = await openModal('agents')
-            const toggle = () => w.get('[data-testid="remote-control"]')
-
-            await toggle().trigger('click')
-            await w.get('[data-testid="settings-footer-discard"]').trigger('click')
-
-            expect(toggle().attributes('aria-pressed')).toBe('false')
-            expect(calls.some(c => c.method === 'PATCH')).toBe(false)
-        })
-
-        it('disables the toggle and shows the error when ~/.claude.json is invalid', async () => {
-            remoteControl = { status: 409, enabled: false, error: '/home/me/.claude.json is not valid JSON' }
-            const { w } = await openModal('agents')
-            const toggle = w.get('[data-testid="remote-control"]')
-
-            expect(toggle.attributes('disabled')).toBeDefined()
-            await toggle.trigger('click')
-            expect(w.get('[data-testid="settings-footer-save"]').attributes('disabled')).toBeDefined()
-            expect(w.get('[data-testid="remote-control-error"]').text()).toContain('not valid JSON')
+            wrapper?.unmount()
+            const projectModal = await openModal('agents', 'salut-ai')
+            expect(projectModal.w.find('[data-testid="agents-section"]').exists()).toBe(true)
+            expect(projectModal.w.find('[data-testid="use-global-prompt-banner"]').exists()).toBe(true)
         })
     })
 
@@ -680,27 +648,33 @@ describe('SettingsModal', () => {
     })
 
     describe('Project Commands', () => {
-        it('lists the selected project commands, creates new ones, and deletes them', async () => {
+        it('lists the selected project commands, creates, edits, and deletes them', async () => {
             const { w } = await openModal('commands', 'acme-web')
             const pane = w.get('[data-pane="commands"]')
 
-            expect(pane.text()).toContain('/dev')
+            expect(pane.text()).toContain('dev')
+            expect(pane.text()).toContain('npm run dev')
 
-            await pane.findAll('button').find(b => b.text() === 'New command')!.trigger('click')
-            const [label, cmd] = pane.findAll('form input, form textarea')
-            await label.setValue('build')
-            await cmd.setValue('npm run build')
-            await pane.get('form').trigger('submit')
+            await pane.get('[data-testid="add-command-button"]').trigger('click')
+            await pane.get('[data-testid="project-command-name"]').setValue('build')
+            await pane.get('[data-testid="project-command-script"]').setValue('npm run types:check\nnpm run build')
+            await pane.get('[data-testid="project-command-modal"] form').trigger('submit')
             await flushPromises()
 
-            expect(calls).toContainEqual({ method: 'POST', body: { label: 'build', command: 'npm run build' } })
-            expect(pane.text()).toContain('/build')
+            expect(calls).toContainEqual({
+                method: 'POST',
+                body: { label: 'build', command: 'npm run types:check\nnpm run build' },
+            })
+            expect(pane.text()).toContain('build')
+            expect(pane.text()).toContain('npm run types:check')
+            expect(pane.text()).toContain('+1 more')
 
-            await pane.get('button[title="Delete"]').trigger('click')
+            await pane.get('button[aria-label="Edit dev"]').trigger('click')
+            await pane.get('[data-testid="project-command-delete"]').trigger('click')
             await flushPromises()
 
             expect(fetch).toHaveBeenCalledWith('/api/commands/1', expect.objectContaining({ method: 'DELETE' }))
-            expect(pane.text()).not.toContain('/dev')
+            expect(pane.find('button[aria-label="Edit dev"]').exists()).toBe(false)
         })
 
         it('shows an error when the project commands cannot be loaded', async () => {

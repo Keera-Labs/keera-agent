@@ -145,9 +145,7 @@ class TestSidebarEvents(TestCase, DatabaseTransaction):
         self.assertIn({"project_id": self.project.id}, self.broadcasts_on("sidebar-projects"))
 
     async def test_updating_a_project_broadcasts_projects_scope(self):
-        response = await self.patch(
-            f"/api/projects/{self.project.id}", json={"workspace_id": None}
-        )
+        response = await self.patch(f"/api/projects/{self.project.id}", json={"workspace_id": None})
 
         response.assert_ok()
         self.assertIn({"project_id": self.project.id}, self.broadcasts_on("sidebar-projects"))
