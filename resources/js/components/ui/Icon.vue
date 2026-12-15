@@ -13,6 +13,10 @@ const ICONS = {
     check: [['path', { d: 'M20 6 9 17l-5-5' }]],
     'chevron-down': [['path', { d: 'm6 9 6 6 6-6' }]],
     code: [['path', { d: 'm16 18 6-6-6-6' }], ['path', { d: 'm8 6-6 6 6 6' }]],
+    copy: [
+        ['rect', { width: '14', height: '14', x: '8', y: '8', rx: '2', ry: '2' }],
+        ['path', { d: 'M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2' }],
+    ],
     'chevrons-up-down': [['path', { d: 'm7 15 5 5 5-5' }], ['path', { d: 'm7 9 5-5 5 5' }]],
     'chevron-right': [['path', { d: 'm9 18 6-6-6-6' }]],
     command: [['path', { d: 'M15 6v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3' }]],
@@ -82,6 +86,12 @@ const ICONS = {
         ['path', { d: 'M8 5h13' }],
         ['path', { d: 'M8 12h13' }],
         ['path', { d: 'M8 19h13' }],
+    ],
+    'maximize-2': [
+        ['path', { d: 'M15 3h6v6' }],
+        ['path', { d: 'm21 3-7 7' }],
+        ['path', { d: 'm3 21 7-7' }],
+        ['path', { d: 'M9 21H3v-6' }],
     ],
     'panel-bottom': [['rect', { width: '18', height: '18', x: '3', y: '3', rx: '2' }], ['path', { d: 'M3 15h18' }]],
     'panel-left': [['rect', { width: '18', height: '18', x: '3', y: '3', rx: '2' }], ['path', { d: 'M9 3v18' }]],
