@@ -1,0 +1,92 @@
+BUILTIN_WORKFLOWS: tuple[dict, ...] = (
+    {
+        "slug": "full",
+        "name": "Full review",
+        "description": "For product code people depend on. Every change is reviewed twice before it reaches you.",
+        "is_builtin": True,
+        "is_default": True,
+        "steps": [
+            {
+                "id": "build",
+                "name": "Build",
+                "role": "Software Engineer",
+                "pass_condition": "tests pass",
+                "fail_action": None,
+            },
+            {
+                "id": "self-review",
+                "name": "Self-review",
+                "role": "Same engineer",
+                "pass_condition": "the checklist is complete",
+                "fail_action": "back to Build",
+            },
+            {
+                "id": "peer-review",
+                "name": "Peer review",
+                "role": "Code Reviewer",
+                "pass_condition": "the reviewer approves",
+                "fail_action": "back to Build",
+            },
+            {
+                "id": "qa",
+                "name": "QA",
+                "role": "QA",
+                "pass_condition": "QA signs off",
+                "fail_action": "back to Build",
+            },
+            {
+                "id": "merge",
+                "name": "Merge",
+                "role": "You",
+                "pass_condition": "you approve the PR",
+                "fail_action": "ask me",
+            },
+        ],
+    },
+    {
+        "slug": "quick",
+        "name": "Quick",
+        "description": "For small repos, docs and internal tools. One self-check, then it's yours.",
+        "is_builtin": True,
+        "is_default": False,
+        "steps": [
+            {
+                "id": "build",
+                "name": "Build",
+                "role": "Software Engineer",
+                "pass_condition": "tests pass",
+                "fail_action": None,
+            },
+            {
+                "id": "self-review",
+                "name": "Self-review",
+                "role": "Same engineer",
+                "pass_condition": "the checklist is complete",
+                "fail_action": "back to Build",
+            },
+            {
+                "id": "merge",
+                "name": "Merge",
+                "role": "You",
+                "pass_condition": "you approve the PR",
+                "fail_action": "ask me",
+            },
+        ],
+    },
+    {
+        "slug": "direct",
+        "name": "Direct",
+        "description": "For scratch repos and experiments. No review steps.",
+        "is_builtin": True,
+        "is_default": False,
+        "steps": [
+            {
+                "id": "build",
+                "name": "Build",
+                "role": "Software Engineer",
+                "pass_condition": "the agent says it's done",
+                "fail_action": None,
+            },
+        ],
+    },
+)

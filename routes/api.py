@@ -27,6 +27,10 @@ from app.application.api.settings.controllers import (
     summary_controller as settings_summary_controller,
 )
 from app.application.api.tasks.controllers import task_controller
+from app.application.api.workflows.controllers import (
+    project_workflow_controller,
+    workflow_controller,
+)
 from app.controllers import (
     project_controller,
     project_task_rules_controller,
@@ -62,6 +66,11 @@ router.delete(
     "/api/projects/{project_id}/mcp-servers/{server_id}", project_mcp_server_controller.destroy
 )
 
+router.get("/api/workflows", workflow_controller.index)
+router.post("/api/workflows", workflow_controller.store)
+router.patch("/api/workflows/{workflow_id}", workflow_controller.update)
+router.delete("/api/workflows/{workflow_id}", workflow_controller.destroy)
+
 router.get("/api/workspaces", workspace_controller.index)
 router.post("/api/workspaces", workspace_controller.store)
 router.patch("/api/workspaces/{workspace_id}", workspace_controller.update)
@@ -75,6 +84,9 @@ router.delete("/api/projects/{project_id}", project_controller.destroy)
 router.patch("/api/projects/{project_id}/visibility", project_visibility_controller.update)
 router.get("/api/projects/{project_id}/task-rules", project_task_rules_controller.show)
 router.put("/api/projects/{project_id}/task-rules", project_task_rules_controller.update)
+router.get("/api/projects/{project_id}/workflow", project_workflow_controller.show)
+router.put("/api/projects/{project_id}/workflow", project_workflow_controller.update)
+router.delete("/api/projects/{project_id}/workflow", project_workflow_controller.destroy)
 router.post("/api/projects/{project_id}/upload-image", project_controller.upload_image)
 router.post("/api/projects/{project_id}/open-directory", project_controller.open_directory)
 

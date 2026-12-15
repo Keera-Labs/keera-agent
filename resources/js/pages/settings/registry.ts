@@ -7,8 +7,10 @@ import PluginsTab from './PluginsTab.vue'
 import ProjectCommandsSection from './ProjectCommandsSection.vue'
 import ProjectGeneralSection from './ProjectGeneralSection.vue'
 import ProjectMcpServersSection from './ProjectMcpServersSection.vue'
+import ProjectWorkflowSection from './ProjectWorkflowSection.vue'
 import ProvidersTab from './ProvidersTab.vue'
 import SettingsPlaceholder from './SettingsPlaceholder.vue'
+import WorkflowsSection from './WorkflowsSection.vue'
 
 export type SettingsScope = 'global' | 'project'
 
@@ -83,9 +85,7 @@ export const GLOBAL_SETTINGS_GROUPS: SettingsNavGroup[] = [
                 group: 'ai',
                 scope: 'global',
                 iconPath: SECTION_ICONS.workflows,
-                component: SettingsPlaceholder,
-                placeholder: true,
-                description: 'Global workflow definitions will appear here.',
+                component: WorkflowsSection,
             },
         ],
     },
@@ -213,9 +213,7 @@ export const PROJECT_SETTINGS_GROUPS: SettingsNavGroup[] = [
                 group: 'ai',
                 scope: 'project',
                 iconPath: SECTION_ICONS.workflow,
-                component: SettingsPlaceholder,
-                placeholder: true,
-                description: 'Project workflow selection and custom steps will appear here.',
+                component: ProjectWorkflowSection,
                 summaryKey: 'workflow',
             },
         ],
