@@ -130,6 +130,17 @@ function commandsFetch(init?: RequestInit) {
 function fakeFetch(url: string, init?: RequestInit) {
     if (url === '/api/projects/7/commands') return commandsFetch(init)
     if (url.startsWith('/api/commands/')) {
+        const method = init?.method ?? 'GET'
+        if (method === 'PATCH') {
+            const id = Number(url.split('/').pop())
+            const body = JSON.parse(String(init?.body))
+            calls.push({ method, body })
+            const existing = projectCommands.find(c => c.id === id) ?? { id, project_id: 7, description: '', category: '', shortcut: '', kind: 'run', run: null }
+            const updated = { ...existing, ...body }
+            projectCommands = projectCommands.map(c => (c.id === id ? updated : c))
+            const { id: updatedId, ...attributes } = updated
+            return Promise.resolve({ ok: true, json: () => Promise.resolve({ data: { type: 'commands', id: String(updatedId), attributes } }) })
+        }
         return Promise.resolve({ ok: true, status: 204, json: () => Promise.resolve({}) })
     }
     if (url === '/api/settings/remote-control') return remoteControlFetch(init)
@@ -680,27 +691,33 @@ describe('SettingsModal', () => {
     })
 
     describe('Project Commands', () => {
-        it('lists the selected project commands, creates new ones, and deletes them', async () => {
+        it('lists the selected project commands, creates, edits, and deletes them', async () => {
             const { w } = await openModal('commands', 'acme-web')
             const pane = w.get('[data-pane="commands"]')
 
-            expect(pane.text()).toContain('/dev')
+            expect(pane.text()).toContain('dev')
+            expect(pane.text()).toContain('npm run dev')
 
-            await pane.findAll('button').find(b => b.text() === 'New command')!.trigger('click')
-            const [label, cmd] = pane.findAll('form input, form textarea')
-            await label.setValue('build')
-            await cmd.setValue('npm run build')
-            await pane.get('form').trigger('submit')
+            await pane.get('[data-testid="add-command-button"]').trigger('click')
+            await pane.get('[data-testid="project-command-name"]').setValue('build')
+            await pane.get('[data-testid="project-command-script"]').setValue('npm run types:check\nnpm run build')
+            await pane.get('[data-testid="project-command-modal"] form').trigger('submit')
             await flushPromises()
 
-            expect(calls).toContainEqual({ method: 'POST', body: { label: 'build', command: 'npm run build' } })
-            expect(pane.text()).toContain('/build')
+            expect(calls).toContainEqual({
+                method: 'POST',
+                body: { label: 'build', command: 'npm run types:check\nnpm run build' },
+            })
+            expect(pane.text()).toContain('build')
+            expect(pane.text()).toContain('npm run types:check')
+            expect(pane.text()).toContain('+1 more')
 
-            await pane.get('button[title="Delete"]').trigger('click')
+            await pane.get('button[aria-label="Edit dev"]').trigger('click')
+            await pane.get('[data-testid="project-command-delete"]').trigger('click')
             await flushPromises()
 
             expect(fetch).toHaveBeenCalledWith('/api/commands/1', expect.objectContaining({ method: 'DELETE' }))
-            expect(pane.text()).not.toContain('/dev')
+            expect(pane.find('button[aria-label="Edit dev"]').exists()).toBe(false)
         })
 
         it('shows an error when the project commands cannot be loaded', async () => {
