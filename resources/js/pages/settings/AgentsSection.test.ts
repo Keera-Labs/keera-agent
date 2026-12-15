@@ -25,6 +25,8 @@ const PROJECTS: Project[] = [
         workspace_id: null,
         claude_status: null,
         system_prompt: null,
+        base_branch: 'main',
+        color: '#0B6E63',
     },
     {
         id: 2,
@@ -35,6 +37,8 @@ const PROJECTS: Project[] = [
         workspace_id: null,
         claude_status: null,
         system_prompt: null,
+        base_branch: 'dev',
+        color: '#F5BC00',
     },
 ]
 
@@ -174,6 +178,68 @@ beforeEach(() => {
         if (url === '/api/projects/1/agent-templates') return Promise.resolve([...projectTemplates])
         if (url === '/api/default-permissions') return Promise.resolve({ ...globalPermissions })
         if (url === '/api/projects/1/permissions') return Promise.resolve({ ...projectPermissions })
+        if (url === '/api/workflows') {
+            return Promise.resolve({
+                data: [
+                    {
+                        id: '1',
+                        attributes: {
+                            id: 1,
+                            slug: 'full',
+                            name: 'Full review',
+                            description: 'Full review workflow',
+                            is_builtin: true,
+                            is_default: true,
+                            steps: [
+                                { id: 'build', name: 'Build', role: 'Software Engineer', pass_condition: 'tests pass', fail_action: null },
+                                { id: 'self-review', name: 'Self-review', role: 'Same engineer', pass_condition: 'the checklist is complete', fail_action: 'back to Build' },
+                                { id: 'peer-review', name: 'Peer review', role: 'Code Reviewer', pass_condition: 'the reviewer approves', fail_action: 'back to Build' },
+                                { id: 'qa', name: 'QA', role: 'QA', pass_condition: 'QA signs off', fail_action: 'back to Build' },
+                                { id: 'merge', name: 'Merge', role: 'You', pass_condition: 'you approve the PR', fail_action: 'ask me' },
+                            ],
+                        },
+                    },
+                ],
+            })
+        }
+        if (url === '/api/projects/1/workflow') {
+            return Promise.resolve({
+                data: {
+                    project_id: 1,
+                    mode: 'global',
+                    source: 'global',
+                    is_override: false,
+                    workflow_id: 1,
+                    workflow_slug: 'full',
+                    workflow_name: 'Full review',
+                    steps: [
+                        { id: 'build', name: 'Build', role: 'Software Engineer', pass_condition: 'tests pass', fail_action: null },
+                        { id: 'self-review', name: 'Self-review', role: 'Same engineer', pass_condition: 'the checklist is complete', fail_action: 'back to Build' },
+                        { id: 'peer-review', name: 'Peer review', role: 'Code Reviewer', pass_condition: 'the reviewer approves', fail_action: 'back to Build' },
+                        { id: 'qa', name: 'QA', role: 'QA', pass_condition: 'QA signs off', fail_action: 'back to Build' },
+                        { id: 'merge', name: 'Merge', role: 'You', pass_condition: 'you approve the PR', fail_action: 'ask me' },
+                    ],
+                },
+            })
+        }
+        if (url === '/api/projects/2/workflow') {
+            return Promise.resolve({
+                data: {
+                    project_id: 2,
+                    mode: 'global',
+                    source: 'global',
+                    is_override: true,
+                    workflow_id: 2,
+                    workflow_slug: 'quick',
+                    workflow_name: 'Quick',
+                    steps: [
+                        { id: 'build', name: 'Build', role: 'Software Engineer', pass_condition: 'tests pass', fail_action: null },
+                        { id: 'self-review', name: 'Self-review', role: 'Same engineer', pass_condition: 'the checklist is complete', fail_action: 'back to Build' },
+                        { id: 'merge', name: 'Merge', role: 'You', pass_condition: 'you approve the PR', fail_action: 'ask me' },
+                    ],
+                },
+            })
+        }
         return Promise.resolve([])
     })
 
@@ -259,20 +325,63 @@ describe('AgentsSection', () => {
         )
     })
 
-    it('renders prompt preview with substituted variables and project switcher in global scope', async () => {
+    it('renders prompt preview with real project workflow steps, base branch, and project switcher in global scope', async () => {
         const { w } = await mountSection('global')
 
         await w.get('[data-persona-id="2"]').trigger('click')
         await w.get('[data-prompt-tab="preview"]').trigger('click')
+        await flushPromises()
 
         const preview = w.get('[data-testid="prompt-preview"]')
         expect(preview.text()).toContain('~/code/salut-ai')
         expect(preview.text()).toContain('Salut AI')
+        expect(preview.text()).toContain('main')
         expect(preview.text()).toContain('Build → Self-review → Peer review → QA → Merge')
+        expect(w.get('[data-testid="prompt-preview-workflow-title"]').text()).toBe(
+            'WORKFLOW · FULL REVIEW — ADDED AUTOMATICALLY',
+        )
 
         await w.get('[data-preview-project="keera-agent"]').trigger('click')
+        await flushPromises()
+
         expect(preview.text()).toContain('~/code/keera-agent')
         expect(preview.text()).toContain('Keera Agent')
+        expect(preview.text()).toContain('dev')
+        expect(preview.text()).toContain('Build → Self-review → Merge')
+        expect(w.get('[data-testid="prompt-preview-workflow-title"]').text()).toBe(
+            'WORKFLOW · QUICK — ADDED AUTOMATICALLY',
+        )
+        expect(w.findAll('[data-testid="prompt-preview-workflow-steps"] li')).toHaveLength(3)
+    })
+
+    it('creates a new agent template with live sidebar draft preview', async () => {
+        const { w, formStore } = await mountSection('global')
+
+        await w.get('[data-testid="new-persona-btn"]').trigger('click')
+        expect(w.find('[data-testid="new-persona-draft-item"]').exists()).toBe(true)
+
+        await w.get('[data-testid="persona-name-input"]').setValue('Code Reviewer')
+        await w.get('[data-provider-option="codex"]').trigger('click')
+        await w.get('[data-complexity-option="medium"]').trigger('click')
+
+        const draftCard = w.get('[data-testid="new-persona-draft-item"]')
+        expect(draftCard.text()).toContain('CR')
+        expect(draftCard.text()).toContain('Code Reviewer')
+        expect(draftCard.text()).toContain('Codex')
+        expect(draftCard.text()).toContain('Medium')
+
+        await formStore.saveAll()
+        await flushPromises()
+
+        expect(httpPostMock).toHaveBeenCalledWith(
+            '/api/agent-templates',
+            expect.objectContaining({
+                name: 'Code Reviewer',
+                provider: 'codex',
+                complexity: 'medium',
+            }),
+            expect.anything(),
+        )
     })
 
     it('shows global banner in project scope, unlocks override, displays per-field OVERRIDE badges, and resets to global', async () => {

@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { projectTileColors, projectTileLetter } from '@/pages/settings/projectTile'
+import { useProjectWorkflow, useWorkflows } from '@/queries/workflowsQuery'
 import type { TemplateComplexity } from '@/types/agent'
 import type { Project } from '@/types/type'
 import {
     complexityOption,
     FALLBACK_WORKFLOW_NAME,
     FALLBACK_WORKFLOW_STEPS,
+    formatWorkflowStepRule,
     parsePromptParagraphs,
-    providerLabel,
+    providerFullLabel,
 } from './personaHelpers'
 
 const props = defineProps<{
@@ -43,13 +45,51 @@ const activePreviewProject = computed<Project | null>(() => {
     return props.projects.find(p => p.id === previewProjectId.value) ?? props.projects[0] ?? null
 })
 
-const workflowStepNames = FALLBACK_WORKFLOW_STEPS.map(step => step.name).join(' → ')
+const activePreviewProjectId = computed<number | null>(() => activePreviewProject.value?.id ?? null)
+
+const { workflows } = useWorkflows()
+const { projectWorkflow } = useProjectWorkflow(activePreviewProjectId)
+
+const defaultWorkflow = computed(() =>
+    workflows.value.find(w => w.is_default) ?? workflows.value[0] ?? null,
+)
+
+const resolvedWorkflowName = computed(() => {
+    const pw = projectWorkflow.value
+    if (pw) {
+        if (pw.mode === 'custom') return 'Custom'
+        if (pw.workflow_name) return pw.workflow_name
+    }
+    return defaultWorkflow.value?.name ?? FALLBACK_WORKFLOW_NAME
+})
+
+const resolvedWorkflowSteps = computed(() => {
+    const pw = projectWorkflow.value
+    if (pw && pw.steps.length > 0) {
+        return pw.steps.map(step => ({
+            name: step.name,
+            rule: formatWorkflowStepRule(step),
+        }))
+    }
+    const def = defaultWorkflow.value
+    if (def && def.steps.length > 0) {
+        return def.steps.map(step => ({
+            name: step.name,
+            rule: formatWorkflowStepRule(step),
+        }))
+    }
+    return FALLBACK_WORKFLOW_STEPS
+})
+
+const workflowStepNames = computed(() =>
+    resolvedWorkflowSteps.value.map(step => step.name).join(' → '),
+)
 
 const variables = computed<Record<string, string>>(() => ({
     '{project.name}': activePreviewProject.value?.name ?? 'Current Project',
     '{repo.path}': activePreviewProject.value?.path ?? '~/code/project',
-    '{base.branch}': 'dev',
-    '{workflow.steps}': workflowStepNames,
+    '{base.branch}': activePreviewProject.value?.base_branch || 'main',
+    '{workflow.steps}': workflowStepNames.value,
 }))
 
 const paragraphs = computed(() => parsePromptParagraphs(props.text, variables.value))
@@ -57,7 +97,7 @@ const paragraphs = computed(() => parsePromptParagraphs(props.text, variables.va
 const metaLine = computed(() => {
     const providerPart = props.provider === 'auto'
         ? 'Provider from AI Models'
-        : providerLabel(props.provider)
+        : providerFullLabel(props.provider)
     const complexityPart = complexityOption(props.complexity).chipLabel
     const modePart = props.permissionMode === 'plan'
         ? ' · Plan mode'
@@ -70,7 +110,9 @@ const metaLine = computed(() => {
     return `${providerPart} · ${complexityPart}${modePart}${projectPart}`
 })
 
-const workflowTitle = `WORKFLOW · ${FALLBACK_WORKFLOW_NAME.toUpperCase()} — ADDED AUTOMATICALLY`
+const workflowTitle = computed(
+    () => `WORKFLOW · ${resolvedWorkflowName.value.toUpperCase()} — ADDED AUTOMATICALLY`,
+)
 </script>
 
 <template>
@@ -91,8 +133,8 @@ const workflowTitle = `WORKFLOW · ${FALLBACK_WORKFLOW_NAME.toUpperCase()} — A
                     :data-preview-project="item.slug"
                     class="w-5 h-5 rounded-[6px] inline-flex items-center justify-center text-[10px] font-extrabold border-0 p-0 cursor-pointer shrink-0 transition-opacity"
                     :style="{
-                        background: projectTileColors(item.slug).bg,
-                        color: projectTileColors(item.slug).fg,
+                        background: projectTileColors(item.slug, item.color).bg,
+                        color: projectTileColors(item.slug, item.color).fg,
                         opacity: activePreviewProject?.id === item.id ? '1' : '0.35',
                         boxShadow: activePreviewProject?.id === item.id ? '0 0 0 2px #FFFFFF, 0 0 0 3.5px #1F1F1E' : 'none',
                     }"
@@ -113,7 +155,7 @@ const workflowTitle = `WORKFLOW · ${FALLBACK_WORKFLOW_NAME.toUpperCase()} — A
             <p
                 v-for="(segments, pIdx) in paragraphs"
                 :key="pIdx"
-                class="m-0"
+                class="m-0 whitespace-pre-line"
             >
                 <span
                     v-for="(seg, sIdx) in segments"
@@ -129,11 +171,17 @@ const workflowTitle = `WORKFLOW · ${FALLBACK_WORKFLOW_NAME.toUpperCase()} — A
             </p>
 
             <div class="flex flex-col gap-2 mt-1 px-3.5 py-3 border-l-[3px] border-[#E8710A] rounded-r-[8px] bg-[#FFF6EC]">
-                <span class="text-[11.5px] font-semibold tracking-[0.05em] text-[#B4570A]">
+                <span
+                    data-testid="prompt-preview-workflow-title"
+                    class="text-[11.5px] font-semibold tracking-[0.05em] text-[#B4570A]"
+                >
                     {{ workflowTitle }}
                 </span>
-                <ol class="m-0 pl-5 flex flex-col gap-[3px] text-[13px] text-[#3D3C39]">
-                    <li v-for="step in FALLBACK_WORKFLOW_STEPS" :key="step.name">
+                <ol
+                    data-testid="prompt-preview-workflow-steps"
+                    class="m-0 pl-5 list-decimal flex flex-col gap-[3px] text-[13px] text-[#3D3C39]"
+                >
+                    <li v-for="step in resolvedWorkflowSteps" :key="step.name">
                         <strong class="font-semibold text-[#1F1F1E]">{{ step.name }}</strong> — {{ step.rule }}
                     </li>
                 </ol>

@@ -187,6 +187,7 @@ const canResetTemplate = computed(() => {
     if (isProjectOnly.value) return false
     return Boolean(
         selectedTemplate.value.is_override
+        || promptOverrideUnlocked.value
         || provIsOverride.value
         || complexityIsOverride.value
         || permissionsIsOverride.value
@@ -269,6 +270,22 @@ const promptLabel = computed(() => {
     }
     return 'GLOBAL PROMPT (READ ONLY HERE)'
 })
+
+function isSelectedTemplate(tpl: AgentTemplate): boolean {
+    return activeView.value === 'persona' && !isNew.value && selectedTemplate.value?.id === tpl.id
+}
+
+function sidebarName(tpl: AgentTemplate): string {
+    return isSelectedTemplate(tpl) ? (draft.name || tpl.name) : tpl.name
+}
+
+function sidebarProvider(tpl: AgentTemplate): string {
+    return isSelectedTemplate(tpl) ? draft.provider : (tpl.provider || 'auto')
+}
+
+function sidebarComplexity(tpl: AgentTemplate): TemplateComplexity | string | undefined {
+    return isSelectedTemplate(tpl) ? draft.complexity : tpl.complexity
+}
 
 function hasTemplateOverride(tpl: AgentTemplate): boolean {
     if (!isProjectScope.value) return false
@@ -545,16 +562,16 @@ onBeforeUnmount(() => {
                     <span
                         class="shrink-0 w-[34px] h-[34px] rounded-[10px] inline-flex items-center justify-center text-[12px] font-extrabold tracking-[0.02em]"
                         :style="
-                            activeView === 'persona' && !isNew && selectedTemplate?.id === tpl.id
+                            isSelectedTemplate(tpl)
                                 ? { background: personaPalette(tpl).accent, color: '#FFFFFF' }
                                 : { background: personaPalette(tpl).bg, color: personaPalette(tpl).accent }
                         "
                     >
-                        {{ personaInitials(tpl.name) }}
+                        {{ personaInitials(sidebarName(tpl)) }}
                     </span>
                     <span class="flex-1 min-w-0 flex flex-col gap-1 text-left">
-                        <span class="flex items-center gap-1.5">
-                            <span class="font-semibold text-[#1F1F1E] truncate">{{ tpl.name }}</span>
+                        <span class="flex items-center gap-1.5 min-w-0">
+                            <span class="font-semibold text-[#1F1F1E] truncate">{{ sidebarName(tpl) }}</span>
                             <span
                                 v-if="hasTemplateOverride(tpl)"
                                 data-testid="persona-override-tag"
@@ -567,15 +584,51 @@ onBeforeUnmount(() => {
                             <span
                                 class="shrink-0 h-[18px] px-1.5 inline-flex items-center rounded-[5px] text-[10.5px] font-semibold"
                                 :style="
-                                    activeView === 'persona' && !isNew && selectedTemplate?.id === tpl.id
+                                    isSelectedTemplate(tpl)
                                         ? { background: personaPalette(tpl).bg, color: personaPalette(tpl).accent }
                                         : { background: '#F2F1EE', color: '#5F5E5A' }
                                 "
                             >
-                                {{ providerLabel(tpl.provider || 'auto') }}
+                                {{ providerLabel(sidebarProvider(tpl)) }}
                             </span>
                             <span class="text-[11.5px] text-[#6B6A66] truncate">
-                                {{ complexityOption(tpl.complexity).chipLabel }}
+                                {{ complexityOption(sidebarComplexity(tpl)).chipLabel }}
+                            </span>
+                        </span>
+                    </span>
+                </button>
+
+                <button
+                    v-if="isNew"
+                    type="button"
+                    data-testid="new-persona-draft-item"
+                    aria-current="page"
+                    class="flex items-center gap-2.5 w-full min-h-[56px] py-2 px-2.5 rounded-[12px] text-[13px] cursor-pointer text-left"
+                    :style="{
+                        border: `1px solid ${personaPalette(draft).border}`,
+                        background: '#FFFFFF',
+                        boxShadow: '0 2px 8px rgba(20,20,19,0.06)',
+                    }"
+                >
+                    <span
+                        class="shrink-0 w-[34px] h-[34px] rounded-[10px] inline-flex items-center justify-center text-[12px] font-extrabold tracking-[0.02em]"
+                        :style="{ background: personaPalette(draft).accent, color: '#FFFFFF' }"
+                    >
+                        {{ personaInitials(draft.name || 'New agent') }}
+                    </span>
+                    <span class="flex-1 min-w-0 flex flex-col gap-1 text-left">
+                        <span class="flex items-center gap-1.5 min-w-0">
+                            <span class="font-semibold text-[#1F1F1E] truncate">{{ draft.name || 'New agent' }}</span>
+                        </span>
+                        <span class="flex items-center gap-[5px] min-w-0">
+                            <span
+                                class="shrink-0 h-[18px] px-1.5 inline-flex items-center rounded-[5px] text-[10.5px] font-semibold"
+                                :style="{ background: personaPalette(draft).bg, color: personaPalette(draft).accent }"
+                            >
+                                {{ providerLabel(draft.provider) }}
+                            </span>
+                            <span class="text-[11.5px] text-[#6B6A66] truncate">
+                                {{ complexityOption(draft.complexity).chipLabel }}
                             </span>
                         </span>
                     </span>
@@ -750,7 +803,7 @@ onBeforeUnmount(() => {
                                 :class="[
                                     'h-[30px] px-3 inline-flex items-center gap-1.5 border-0 rounded-[7px] text-[12.5px] cursor-pointer transition-colors',
                                     draft.provider === opt.value
-                                        ? 'bg-white text-[#1F1F1E] font-semibold shadow-xs'
+                                        ? 'bg-white text-[#1F1F1E] font-semibold shadow-[0_1px_2px_rgba(20,20,19,0.12)]'
                                         : 'bg-transparent text-[#5F5E5A]',
                                 ]"
                                 @click="draft.provider = opt.value"
@@ -789,7 +842,7 @@ onBeforeUnmount(() => {
                                 :class="[
                                     'h-[30px] px-3 inline-flex items-center gap-1.5 border-0 rounded-[7px] text-[12.5px] cursor-pointer transition-colors',
                                     draft.complexity === opt.value
-                                        ? 'bg-white text-[#1F1F1E] font-semibold shadow-xs'
+                                        ? 'bg-white text-[#1F1F1E] font-semibold shadow-[0_1px_2px_rgba(20,20,19,0.12)]'
                                         : 'bg-transparent text-[#5F5E5A]',
                                 ]"
                                 @click="draft.complexity = opt.value"
@@ -913,7 +966,7 @@ onBeforeUnmount(() => {
                                 :class="[
                                     'h-[26px] px-3 inline-flex items-center border-0 rounded-[7px] text-[12.5px] cursor-pointer',
                                     promptTab === 'edit'
-                                        ? 'bg-white text-[#1F1F1E] font-semibold shadow-xs'
+                                        ? 'bg-white text-[#1F1F1E] font-semibold shadow-[0_1px_2px_rgba(20,20,19,0.12)]'
                                         : 'bg-transparent text-[#5F5E5A]',
                                 ]"
                                 @click="promptTab = 'edit'"
@@ -928,7 +981,7 @@ onBeforeUnmount(() => {
                                 :class="[
                                     'h-[26px] px-3 inline-flex items-center border-0 rounded-[7px] text-[12.5px] cursor-pointer',
                                     promptTab === 'preview'
-                                        ? 'bg-white text-[#1F1F1E] font-semibold shadow-xs'
+                                        ? 'bg-white text-[#1F1F1E] font-semibold shadow-[0_1px_2px_rgba(20,20,19,0.12)]'
                                         : 'bg-transparent text-[#5F5E5A]',
                                 ]"
                                 @click="promptTab = 'preview'"

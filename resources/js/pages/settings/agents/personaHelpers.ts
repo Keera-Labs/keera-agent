@@ -1,3 +1,4 @@
+import type { WorkflowStep } from '@/queries/workflowsQuery'
 import type { AgentTemplate, TemplateComplexity } from '@/types/agent'
 
 export interface PersonaPalette {
@@ -17,12 +18,16 @@ const PALETTE_BY_KEY: Record<string, PersonaPalette> = {
 const DEFAULT_PALETTE: PersonaPalette = {
     bg: '#F2F1EE',
     accent: '#3D3C39',
-    border: '#D6D4CE',
+    border: '#9A9893',
 }
 
 export function personaPalette(template: Pick<AgentTemplate, 'agent_type' | 'name' | 'dangerously_skip_permissions'>): PersonaPalette {
-    if (template.name.toLowerCase().includes('full auto')) {
+    const lowerName = template.name.toLowerCase()
+    if (lowerName.includes('full auto')) {
         return PALETTE_BY_KEY.full_auto
+    }
+    if (lowerName.includes('review')) {
+        return PALETTE_BY_KEY.reviewer
     }
     return PALETTE_BY_KEY[template.agent_type] ?? DEFAULT_PALETTE
 }
@@ -121,12 +126,17 @@ export interface PromptSegment {
     text: string
 }
 
+export function formatWorkflowStepRule(step: Pick<WorkflowStep, 'role' | 'pass_condition' | 'fail_action'>): string {
+    const failPart = step.fail_action ? `; if not, ${step.fail_action}` : ''
+    return `${step.role}. Done when ${step.pass_condition}${failPart}.`
+}
+
 export function parsePromptParagraphs(
     text: string,
     variables: Record<string, string>,
 ): PromptSegment[][] {
     return text
-        .split(/\n+/)
+        .split(/\n\s*\n+/)
         .filter(paragraph => paragraph.trim().length > 0)
         .map(paragraph =>
             paragraph
