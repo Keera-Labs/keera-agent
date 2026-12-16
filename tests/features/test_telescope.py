@@ -1,3 +1,4 @@
+import json
 import os
 from unittest import mock
 
@@ -9,6 +10,7 @@ from fastapi_startkit_telescope.instrumentation import TelescopeMiddleware
 from fastapi_startkit_telescope.storage import TelescopeStorage
 
 from app.middleware.telescope_local_only_middleware import TelescopeLocalOnlyMiddleware
+from app.services.telescope_redaction import install_redaction
 from app.services.telescope_rules import register_rejections, rejects_query
 from config.telescope import TelescopeConfig
 from tests.test_case import TestCase
@@ -48,7 +50,9 @@ class TelescopeTestCase(TestCase):
             connection,
             tables=config.storage.database.tables,
         )
-        return Telescope(config, storage, app_name="keera-test", environment="local")
+        telescope = Telescope(config, storage, app_name="keera-test", environment="local")
+        install_redaction(telescope)
+        return telescope
 
     def build_api(self, telescope: Telescope) -> FastAPI:
         from routes.api import router as api_router
@@ -188,6 +192,43 @@ class TestTelescopeEnabled(TelescopeTestCase):
             "cookie-secret",
         ]:
             self.assertNotIn(secret, stored)
+
+    async def test_unlisted_secret_shapes_are_redacted_in_stored_rows(self):
+        secrets = ["xat-secret", "oauth-code-secret", "camel-secret", "dash-secret", "authz-secret"]
+        async with self.asgi_client() as client:
+            await client.post(
+                "/api/projects?code=oauth-code-secret&page=2",
+                json={
+                    "apiToken": "camel-secret",
+                    "api-key": "dash-secret",
+                    "authorization": "authz-secret",
+                    "nested": [{"deep": {"clientSecret": "xat-secret"}}],
+                    "title": "visible-title",
+                    "status": "open",
+                },
+                headers={"X-Auth-Token": "xat-secret"},
+            )
+            listing = (await client.get("/telescope/api/entries")).json()["entries"]
+            detail = (await client.get(f"/telescope/api/entries/{listing[0]['id']}")).json()
+
+        stored = json.dumps(detail)
+        for secret in secrets:
+            self.assertNotIn(secret, stored)
+        request = detail["entry"]["content"]["request"]
+        self.assertEqual("visible-title", request["payload"]["title"])
+        self.assertEqual("open", request["payload"]["status"])
+        self.assertEqual("2", request["query"]["page"])
+
+    async def test_secret_values_in_stored_text_are_redacted(self):
+        token = "ghp_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4"
+        async with self.asgi_client() as client:
+            await client.post("/api/projects", json={"name": f"note Bearer abcdef123456 {token}"})
+            listing = (await client.get("/telescope/api/entries")).json()["entries"]
+            detail = (await client.get(f"/telescope/api/entries/{listing[0]['id']}")).json()
+
+        stored = json.dumps(detail)
+        self.assertNotIn(token, stored)
+        self.assertNotIn("abcdef123456", stored)
 
     async def test_hook_endpoints_are_not_recorded(self):
         async with self.asgi_client() as client:
