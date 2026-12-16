@@ -603,8 +603,13 @@ class TestShortFlagAndKeyNarrowing(unittest.TestCase):
         self.assertIn("-u root", cleaned)
         self.assertNotIn("PW9", redact("tool --host h -PPW9xyz"))
 
-    def test_attached_flags_in_plain_prose_are_kept(self):
-        self.assertEqual("see -print for details", redact("see -print for details"))
+    def test_attached_password_flag_is_masked_even_as_the_only_flag(self):
+        for text in ["mysql -phunter2 db", "mysqldump -phunter2", "-phunter", "run -Phunter2"]:
+            self.assertNotIn("hunter", redact(text), text)
+
+    def test_hyphenated_words_and_negative_numbers_are_kept(self):
+        text = "a well-phrased reply, offset -5, range -p"
+        self.assertEqual(text, redact(text))
 
     def test_compound_key_names_stay_readable_for_short_values(self):
         kept = {
@@ -635,3 +640,33 @@ class TestShortFlagAndKeyNarrowing(unittest.TestCase):
             {"cache_key": "has some spaces in a long value"},
             redact({"cache_key": "has some spaces in a long value"}),
         )
+
+
+class TestSecondPairAfterUnquotedSecret(unittest.TestCase):
+    def test_a_following_quoted_pair_is_masked_in_its_own_right(self):
+        for text, secrets in [
+            ('password=hunter2 secret="topsecret"', ["hunter2", "topsecret"]),
+            ('password=hunter2 token="abc def"', ["hunter2", "abc def"]),
+            ("password=hunter2 secret='q r' tail", ["hunter2", "q r"]),
+            ("password=hunter2 secret=topsecret", ["hunter2", "topsecret"]),
+        ]:
+            cleaned = redact(text)
+            for secret in secrets:
+                self.assertNotIn(secret, cleaned, text)
+
+    def test_benign_pairs_after_a_secret_value_are_still_handled(self):
+        cleaned = redact('password=hunter2 title="kept" token="x"')
+        self.assertNotIn("hunter2", cleaned)
+        self.assertNotIn('"x"', cleaned)
+
+    def test_inputs_stay_linear(self):
+        for text in [
+            'password=x secret="y" ' * 3000,
+            "password=x " + "secret=y " * 7000,
+            "password=x" + " " * 60000 + 'token="y"',
+            'secret="a" ' * 5000,
+            "a=b " * 16000,
+        ]:
+            cleaned, elapsed = timed(text)
+            self.assertLess(elapsed, MAX_SECONDS, text[:30])
+            self.assertNotIn("=y", cleaned.replace("=********", ""))

@@ -1,5 +1,10 @@
 import json
 import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
 from unittest import mock
 
 import httpx
@@ -270,3 +275,57 @@ class TestTelescopePruning(TelescopeTestCase):
                 await client.get("/api/projects")
 
         self.assertLessEqual(len(await self.recorded()), self.max_entries)
+
+
+BOOT_SCRIPT = """
+import sys
+from pathlib import Path
+
+from fastapi_startkit.application import Application
+from fastapi_startkit.fastapi import FastAPIProvider
+from fastapi_startkit.masoniteorm import DatabaseProvider
+
+from app.providers.telescope_guard_provider import TELESCOPE_PROVIDER
+from config.database import DatabaseConfig
+from config.fastapi import FastAPIConfig
+
+app = Application(
+    base_path=Path(sys.argv[1]),
+    providers=[
+        (DatabaseProvider, DatabaseConfig),
+        (FastAPIProvider, FastAPIConfig),
+        TELESCOPE_PROVIDER,
+    ],
+)
+print("telescope=" + str(app.has("telescope")))
+"""
+
+
+class TestTelescopeDotenvConfiguration(unittest.TestCase):
+    def boots_with_dotenv(self, extra_lines: str) -> bool:
+        environment = {
+            key: value
+            for key, value in os.environ.items()
+            if key not in {"PYTEST_CURRENT_TEST", "APP_ENV"} and not key.startswith("TELESCOPE_")
+        }
+        environment["PYTHONPATH"] = os.getcwd()
+        with tempfile.TemporaryDirectory() as directory:
+            Path(directory, ".env").write_text(f"APP_ENV=local\n{extra_lines}")
+            result = subprocess.run(
+                [sys.executable, "-c", BOOT_SCRIPT, directory],
+                capture_output=True,
+                text=True,
+                env=environment,
+                cwd=os.getcwd(),
+            )
+        self.assertEqual(0, result.returncode, result.stderr)
+        return "telescope=True" in result.stdout
+
+    def test_dotenv_flag_enables_telescope(self):
+        self.assertTrue(self.boots_with_dotenv("TELESCOPE_ENABLED=true\n"))
+
+    def test_false_dotenv_flag_keeps_telescope_off(self):
+        self.assertFalse(self.boots_with_dotenv("TELESCOPE_ENABLED=false\n"))
+
+    def test_absent_flag_keeps_telescope_off(self):
+        self.assertFalse(self.boots_with_dotenv(""))

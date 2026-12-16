@@ -12,17 +12,15 @@ from fastapi_startkit.mcp import McpProvider
 from fastapi_startkit.skills import AISkillProvider
 from fastapi_startkit.storage import StorageProvider
 from fastapi_startkit.vite import ViteProvider
-from fastapi_startkit_telescope import TelescopeProvider
 
 from app.providers.app_provider import AppProvider
 from app.providers.plugin_provider import PluginProvider
-from app.providers.telescope_guard_provider import TelescopeGuardProvider
+from app.providers.telescope_guard_provider import TELESCOPE_PROVIDER, TelescopeGuardProvider
 from app.providers.terminal_provider import TerminalProvider
 from config.database import DatabaseConfig
 from config.fastapi import FastAPIConfig
 from config.logging import LoggingConfig
 from config.storage import StorageConfig
-from config.telescope import TelescopeConfig
 from config.vite import ViteConfig
 
 app = Application[AppConfig](
@@ -31,7 +29,7 @@ app = Application[AppConfig](
         (LogProvider, LoggingConfig),
         (DatabaseProvider, DatabaseConfig),
         (FastAPIProvider, FastAPIConfig),
-        (TelescopeProvider, TelescopeConfig()),
+        TELESCOPE_PROVIDER,
         TelescopeGuardProvider,
         McpProvider,
         AISkillProvider,

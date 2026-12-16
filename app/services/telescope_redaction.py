@@ -76,8 +76,7 @@ KEY_VALUE_PATTERN = re.compile(
 )
 VALUE_PROBE_PATTERN = re.compile(r"""["']?([^\s&,;"')\]}]{0,40})""")
 ATTACHED_PASSWORD_FLAG_PATTERN = re.compile(r"""(?<![\w-])(?P<flag>-[pP])(?P<value>[^\s"'-]\S*)""")
-FLAG_TOKEN_PATTERN = re.compile(r"(?<![\w-])--?[A-Za-z]")
-NEXT_PAIR_PATTERN = re.compile(r"""\s*["']?[\w.\-]{1,64}["']?\s*[=:]""")
+NEXT_PAIR_PATTERN = re.compile(r"""\s*["']?(?P<key>[\w.\-]{1,64}+)["']?\s*[=:]""")
 CLI_FLAG_PATTERN = re.compile(
     r"""(?<![\w-])(?P<flag>--?[A-Za-z][\w-]{0,64}+)(?P<separator>\s+)(?P<value>"[^"]*"|'[^']*'|[^\s"']+)"""
 )
@@ -155,6 +154,13 @@ def quoted_value_end(text: str, start: int) -> int:
     return min(index, len(text))
 
 
+def starts_sensitive_pair(text: str, position: int) -> bool:
+    pair = NEXT_PAIR_PATTERN.match(text, position)
+    return pair is not None and is_sensitive_key(
+        pair.group("key"), exact=False, value=probe_value(text, pair.end())
+    )
+
+
 def unquoted_value_end(text: str, start: int, until_newline: bool) -> int:
     index = start
     while index < len(text) and text[index] != "\n":
@@ -163,6 +169,12 @@ def unquoted_value_end(text: str, start: int, until_newline: bool) -> int:
             if character in UNQUOTED_VALUE_STOPS:
                 break
             if character == "," and NEXT_PAIR_PATTERN.match(text, index + 1):
+                break
+            if (
+                character.isspace()
+                and not text[index - 1].isspace()
+                and starts_sensitive_pair(text, index)
+            ):
                 break
         index += 1
     return index
@@ -201,9 +213,6 @@ def redact_cli_flag(match: re.Match) -> str:
 
 
 def redact_attached_password_flags(text: str) -> str:
-    flags = FLAG_TOKEN_PATTERN.finditer(text)
-    if next(flags, None) is None or next(flags, None) is None:
-        return text
     return ATTACHED_PASSWORD_FLAG_PATTERN.sub(lambda match: f"{match.group('flag')}{MASK}", text)
 
 

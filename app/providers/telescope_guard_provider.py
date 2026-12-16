@@ -1,4 +1,9 @@
 from fastapi_startkit.support import Provider
+from fastapi_startkit_telescope import TelescopeProvider
+
+from config.telescope import TelescopeConfig
+
+TELESCOPE_PROVIDER = (TelescopeProvider, TelescopeConfig)
 
 
 class TelescopeGuardProvider(Provider):

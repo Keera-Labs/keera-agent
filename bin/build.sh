@@ -54,6 +54,7 @@ patch_env() {
 
 patch_env "KEERA_APP_URL"  "http://127.0.0.1:4545" "$DIST/.env"
 patch_env "KEERA_APP_RELOAD" "false"               "$DIST/.env"
+patch_env "TELESCOPE_ENABLED" "false"              "$DIST/.env"
 
 # Remove the vite hot file so built assets are used instead of the dev server
 rm -f "$DIST/public/hot"
