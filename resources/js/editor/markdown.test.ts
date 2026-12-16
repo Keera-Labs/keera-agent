@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest'
 import type { MonacoApi } from '@/editor/monaco'
-import { highlightCodeBlocks, isMarkdownPath, renderMarkdown } from './markdown'
+import { highlightCodeBlocks, isMarkdownPath, isMermaidCodeElement, renderMarkdown } from './markdown'
 
 function rendered(source: string): HTMLElement {
     const root = document.createElement('div')
@@ -99,5 +99,41 @@ describe('highlightCodeBlocks', () => {
 
         expect(colorizeElement.mock.calls.map(([el]) => el.dataset.lang)).toEqual(['typescript', 'python'])
         expect(colorizeElement.mock.calls[0][1]).toEqual({ theme: 'github-light' })
+    })
+
+    it('skips mermaid code blocks when highlighting with Monaco', async () => {
+        const root = rendered('```mermaid\ngraph TD\n  A --> B\n```\n\n```ts\nconst a = 1\n```')
+        const colorizeElement = vi.fn((_el: HTMLElement, _options: { theme: string }) => Promise.resolve())
+        const monaco = {
+            languages: {
+                getLanguages: () => [
+                    { id: 'typescript', aliases: ['TypeScript'], extensions: ['.ts'] },
+                    { id: 'mermaid', aliases: ['Mermaid'], extensions: ['.mmd'] },
+                ],
+            },
+            editor: { colorizeElement },
+        } as unknown as MonacoApi
+
+        await highlightCodeBlocks(root, monaco, 'github-light')
+
+        expect(colorizeElement.mock.calls.map(([el]) => el.dataset.lang)).toEqual(['typescript'])
+    })
+})
+
+describe('isMermaidCodeElement', () => {
+    it('matches code elements with language-mermaid case-insensitively', () => {
+        const lower = document.createElement('code')
+        lower.className = 'language-mermaid'
+        const upper = document.createElement('code')
+        upper.className = 'language-MERMAID'
+        const other = document.createElement('code')
+        other.className = 'language-ts'
+        const div = document.createElement('div')
+        div.className = 'language-mermaid'
+
+        expect(isMermaidCodeElement(lower)).toBe(true)
+        expect(isMermaidCodeElement(upper)).toBe(true)
+        expect(isMermaidCodeElement(other)).toBe(false)
+        expect(isMermaidCodeElement(div)).toBe(false)
     })
 })

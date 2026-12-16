@@ -4,9 +4,15 @@ import type { MonacoApi } from '@/editor/monaco'
 
 const MARKDOWN_EXTENSION = /\.(md|markdown|mdx)$/i
 const ABSOLUTE_IMAGE_SOURCE = /^(https?:)?\/\//i
+const MERMAID_LANGUAGE_CLASS = /^language-mermaid$/i
 
 export function isMarkdownPath(path: string): boolean {
     return MARKDOWN_EXTENSION.test(path)
+}
+
+export function isMermaidCodeElement(element: Element): boolean {
+    if (element.tagName !== 'CODE') return false
+    return [...element.classList].some(name => MERMAID_LANGUAGE_CLASS.test(name))
 }
 
 function escapeHtml(text: string): string {
@@ -69,6 +75,7 @@ function resolveLanguage(monaco: MonacoApi, name: string): string | null {
 export async function highlightCodeBlocks(root: HTMLElement, monaco: MonacoApi, theme: string): Promise<void> {
     const blocks = root.querySelectorAll<HTMLElement>('pre > code[class*="language-"]')
     await Promise.all([...blocks].map(block => {
+        if (isMermaidCodeElement(block)) return Promise.resolve()
         const name = [...block.classList].find(c => c.startsWith('language-'))?.slice('language-'.length)
         const language = name ? resolveLanguage(monaco, name) : null
         if (!language) return Promise.resolve()

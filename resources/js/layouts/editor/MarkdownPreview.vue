@@ -1,29 +1,108 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useResolvedTheme } from '@/composables/useResolvedTheme'
 import { EDITOR_THEME, loadMonaco } from '@/editor/monaco'
-import { highlightCodeBlocks, renderMarkdown } from '@/editor/markdown'
+import { highlightCodeBlocks, isMermaidCodeElement, renderMarkdown } from '@/editor/markdown'
+import MermaidDiagram from '@/layouts/editor/MermaidDiagram.vue'
+
+interface MermaidSlot {
+    id: number
+    target: HTMLElement
+    source: string
+}
 
 const props = defineProps<{ source: string }>()
 
 const article = ref<HTMLElement | null>(null)
+const mermaidSlots = ref<MermaidSlot[]>([])
+const { resolvedTheme, isDark } = useResolvedTheme()
+
 const html = computed(() => renderMarkdown(props.source))
 
-watch(html, async () => {
-    await nextTick()
-    const root = article.value
-    if (!root || !root.querySelector('pre > code[class*="language-"]')) return
+let mounted = false
+let highlightToken = 0
+
+async function highlightCurrentCodeBlocks(root: HTMLElement) {
+    const codeBlocks = [...root.querySelectorAll<HTMLElement>('pre > code[class*="language-"]')]
+        .filter(block => !isMermaidCodeElement(block))
+    if (codeBlocks.length === 0) return
+
+    const token = ++highlightToken
     const monaco = await loadMonaco()
-    if (article.value === root) await highlightCodeBlocks(root, monaco, EDITOR_THEME)
-}, { immediate: true })
+    if (!mounted || token !== highlightToken || article.value !== root) return
+    await highlightCodeBlocks(root, monaco, isDark.value ? 'vs-dark' : EDITOR_THEME)
+}
+
+function renderIntoArticle() {
+    const root = article.value
+    if (!mounted || !root || typeof DOMParser === 'undefined') return
+
+    const parsed = new DOMParser().parseFromString(html.value, 'text/html')
+    const nextSlots: MermaidSlot[] = []
+    const mermaidCodes = [...parsed.body.querySelectorAll('pre > code')].filter(isMermaidCodeElement)
+
+    mermaidCodes.forEach((code, index) => {
+        const pre = code.parentElement
+        if (!pre) return
+        const placeholder = document.createElement('div')
+        placeholder.className = 'mermaid-slot'
+        placeholder.dataset.mermaidSlot = String(index)
+        pre.replaceWith(placeholder)
+        nextSlots.push({
+            id: index,
+            target: placeholder,
+            source: (code.textContent ?? '').replace(/\n$/, ''),
+        })
+    })
+
+    root.replaceChildren(...Array.from(parsed.body.childNodes))
+    mermaidSlots.value = nextSlots
+    void highlightCurrentCodeBlocks(root)
+}
+
+watch(html, () => {
+    renderIntoArticle()
+})
+
+watch(isDark, () => {
+    const root = article.value
+    if (!mounted || !root) return
+    void highlightCurrentCodeBlocks(root)
+})
+
+onMounted(() => {
+    mounted = true
+    renderIntoArticle()
+})
+
+onBeforeUnmount(() => {
+    mounted = false
+})
 </script>
 
 <template>
-    <div class="flex-1 min-h-0 overflow-auto bg-surface" data-testid="markdown-preview">
-        <article ref="article" class="markdown-preview" v-html="html" />
+    <div
+        class="flex-1 min-h-0 overflow-auto"
+        :class="isDark ? 'dark markdown-preview-dark' : 'bg-surface'"
+        :data-theme="resolvedTheme"
+        data-testid="markdown-preview"
+    >
+        <article ref="article" class="markdown-preview" />
+        <Teleport
+            v-for="slot in mermaidSlots"
+            :key="slot.id"
+            :to="slot.target"
+        >
+            <MermaidDiagram :source="slot.source" :theme="resolvedTheme" />
+        </Teleport>
     </div>
 </template>
 
 <style scoped>
+.markdown-preview-dark {
+    background: #0d1117;
+}
+
 .markdown-preview {
     --md-text: #1f2328;
     --md-muted: #59636e;
@@ -31,6 +110,7 @@ watch(html, async () => {
     --md-subtle: #f6f8fa;
     --md-link: #0969da;
     --md-quote: #59636e;
+    --md-diagram-bg: #ffffff;
 
     max-width: 52rem;
     margin: 0 auto;
@@ -42,6 +122,7 @@ watch(html, async () => {
     overflow-wrap: break-word;
 }
 
+.dark .markdown-preview,
 :global(.dark) .markdown-preview {
     --md-text: #f0f6fc;
     --md-muted: #9198a1;
@@ -49,6 +130,7 @@ watch(html, async () => {
     --md-subtle: #151b23;
     --md-link: #4493f8;
     --md-quote: #9198a1;
+    --md-diagram-bg: #0d1117;
 }
 
 .markdown-preview > :deep(:first-child) { margin-top: 0; }

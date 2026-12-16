@@ -2,6 +2,7 @@ import tailwindcss from "@tailwindcss/vite"
 import vue from "@vitejs/plugin-vue"
 import fastapi from "fastapi-vite-plugin"
 import { defineConfig } from "vite"
+import { mermaidFrameScript } from "./vite.mermaid-frame"
 
 export default defineConfig({
     plugins: [
@@ -11,5 +12,6 @@ export default defineConfig({
         }),
         vue(),
         tailwindcss(),
+        mermaidFrameScript(),
     ],
 })
