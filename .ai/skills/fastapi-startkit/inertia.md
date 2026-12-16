@@ -1,8 +1,3 @@
----
-name: fastapi-startkit-inertia
-description: Building server-driven SPA pages with Inertia.js + FastAPI in fastapi-startkit (render, props, resources, forms, redirects, shared data).
----
-
 # Inertia + FastAPI
 
 [Inertia.js](https://inertiajs.com/) lets you build a single-page app using

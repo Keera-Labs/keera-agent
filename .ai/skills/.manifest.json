@@ -1,0 +1,9 @@
+{
+  "version": "0.1.0",
+  "updatedAt": "2026-12-16T08:25:43.942Z",
+  "packs": [
+    "architecture",
+    "core",
+    "fastapi-startkit"
+  ]
+}
