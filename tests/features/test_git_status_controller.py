@@ -198,3 +198,29 @@ class TestGitStatusController(TestCase, DatabaseTransaction):
         body = (await self.get(f"/api/projects/{project.id}/git/status")).json()
 
         assert {f["path"] for f in body["changes"]} == {"pkg/inner.txt", "top.txt"}
+
+
+class TestGitStatusHistory(TestCase, DatabaseTransaction):
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        self.repo = GitTestRepo(self).init()
+        self.project = await ProjectFactory.new().create(path=str(self.repo.root))
+
+    async def _status(self) -> dict:
+        response = await self.get(f"/api/projects/{self.project.id}/git/status")
+        return response.json()
+
+    async def test_fresh_repository_has_no_history(self):
+        body = await self._status()
+
+        assert body["has_commits"] is False and body["has_history"] is False
+
+    async def test_orphan_branch_has_history_but_no_commits(self):
+        self.repo.write("a.txt", "a\n")
+        self.repo.commit_all()
+        self.repo.git("checkout", "-q", "--orphan", "fresh")
+
+        body = await self._status()
+
+        assert body["has_commits"] is False and body["has_history"] is True
+        assert body["branch"] == "fresh"

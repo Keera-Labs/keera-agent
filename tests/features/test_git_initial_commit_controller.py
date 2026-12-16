@@ -1,4 +1,6 @@
 import tempfile
+from pathlib import Path
+from unittest import mock
 
 from fastapi_startkit.masoniteorm.testing import DatabaseTransaction
 
@@ -63,3 +65,59 @@ class TestGitInitialCommitController(TestCase, DatabaseTransaction):
 
         response.assert_status(409)
         assert "not a git repository" in response.json()["detail"]
+
+
+class TestInitialCommitFailures(TestCase, DatabaseTransaction):
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        self.repo = GitTestRepo(self).init()
+        self.project = await ProjectFactory.new().create(path=str(self.repo.root))
+        self.url = f"/api/projects/{self.project.id}/git/initial-commit"
+
+    def _script(self, name: str, body: str) -> Path:
+        script = self.repo.base / name
+        script.write_text(f"#!/bin/sh\n{body}\n")
+        script.chmod(0o755)
+        return script
+
+    async def test_concurrent_commit_lock_is_a_friendly_409(self):
+        (self.repo.root / ".git" / "index.lock").write_text("")
+
+        response = await self.post(self.url)
+
+        response.assert_status(409)
+        assert response.json()["detail"] == (
+            "Another commit is in progress for this repository. Try again."
+        )
+
+    async def test_rejecting_hook_is_reported_with_its_first_line(self):
+        hook = self.repo.root / ".git" / "hooks" / "pre-commit"
+        hook.write_text("#!/bin/sh\necho '\x1b[31mlint failed\x1b[0m'\necho second line\nexit 1\n")
+        hook.chmod(0o755)
+
+        response = await self.post(self.url)
+
+        response.assert_status(409)
+        detail = response.json()["detail"]
+        assert detail.startswith("A git hook rejected the commit: ")
+        assert "lint failed" in detail and "second line" not in detail and "\x1b" not in detail
+
+    async def test_failing_signing_program_is_reported(self):
+        self.repo.git("config", "commit.gpgsign", "true")
+        self.repo.git("config", "gpg.program", str(self._script("gpg-fail", "exit 1")))
+
+        response = await self.post(self.url)
+
+        response.assert_status(409)
+        assert "Commit signing is enabled and failed" in response.json()["detail"]
+        assert self.repo.git("config", "--get", "commit.gpgsign").strip() == "true"
+
+    async def test_hanging_signing_program_times_out_instead_of_hanging(self):
+        self.repo.git("config", "commit.gpgsign", "true")
+        self.repo.git("config", "gpg.program", str(self._script("gpg-hang", "sleep 30")))
+
+        with mock.patch("app.actions.create_initial_commit_action.COMMIT_TIMEOUT", 1):
+            response = await self.post(self.url)
+
+        response.assert_status(409)
+        assert "make the initial commit in your terminal" in response.json()["detail"].lower()

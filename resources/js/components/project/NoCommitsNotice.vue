@@ -10,6 +10,7 @@ const { status } = useGitStatus(target)
 const { initialCommit } = useGitActions(target)
 
 const visible = computed(() => status.value?.is_repo === true && !status.value.has_commits)
+const subject = computed(() => (status.value?.has_history ? 'This branch' : 'This repository'))
 const error = computed(() => initialCommit.error.value?.message ?? null)
 
 async function create() {
@@ -28,7 +29,7 @@ async function create() {
     >
         <GitCommitHorizontal :size="16" class="mt-0.5 shrink-0 text-zinc-400" />
         <div class="min-w-0 flex-1 space-y-1.5">
-            <p class="font-medium text-zinc-700">This repository has no commits yet</p>
+            <p class="font-medium text-zinc-700">{{ subject }} has no commits yet</p>
             <p>
                 Make an initial commit to enable agent worktrees and diffs.
                 <template v-if="status?.branch">The empty commit is made on <span class="font-mono">{{ status.branch }}</span>; no files are staged.</template>

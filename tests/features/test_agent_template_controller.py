@@ -12,6 +12,7 @@ from app.actions.seed_builtin_templates_action import SeedBuiltinTemplatesAction
 from app.constant.templates import AGENT_TEMPLATES
 from app.models.AgentTemplate import AgentTemplate
 from databases.factories.agent_template_factory import AgentTemplateFactory
+from tests.features.git_test_repo import committed_repo_path
 from tests.test_case import TestCase
 
 
@@ -90,7 +91,7 @@ class TestAgentTemplateController(TestCase, DatabaseTransaction):
     async def test_spawn_agent_honors_auto_provider_and_complexity(self):
         from databases.factories.project_factory import ProjectFactory
 
-        project = await ProjectFactory.new().create()
+        project = await ProjectFactory.new().create(path=committed_repo_path(self))
         response = await self.post(
             f"/api/projects/{project.id}/agents",
             json={

@@ -23,6 +23,7 @@ export type GitStatus = {
     detached: boolean
     head: string | null
     has_commits: boolean
+    has_history: boolean
     upstream: string | null
     ahead: number
     behind: number

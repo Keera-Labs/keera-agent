@@ -5,6 +5,7 @@ from app.controllers.global_settings_controller import write_global_setting
 from app.models.GlobalSettings import GlobalSettings
 from app.requests.agent_requests import AgentStoreRequest
 from databases.factories.project_factory import ProjectFactory
+from tests.features.git_test_repo import committed_repo_path
 from tests.test_case import TestCase
 
 URL = "/api/global-settings"
@@ -100,7 +101,7 @@ class TestSpawnModelResolution(TestCase, DatabaseTransaction):
 
     async def asyncSetUp(self):
         await super().asyncSetUp()
-        self.project = await ProjectFactory.new().create()
+        self.project = await ProjectFactory.new().create(path=committed_repo_path(self))
 
     async def _spawn(self, provider: str, complexity: str):
         request = AgentStoreRequest(name="Worker", provider=provider, complexity=complexity)
@@ -148,7 +149,7 @@ class TestSpawnModelResolution(TestCase, DatabaseTransaction):
 class TestProviderEnforcementHttpSpawn(TestCase, DatabaseTransaction):
     async def asyncSetUp(self):
         await super().asyncSetUp()
-        self.project = await ProjectFactory.new().create()
+        self.project = await ProjectFactory.new().create(path=committed_repo_path(self))
         await write_global_setting("default_provider", "claude")
         await write_global_setting("enforce_default_provider", True)
 

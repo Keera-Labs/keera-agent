@@ -39,6 +39,7 @@ export function gitStatus(overrides: Partial<GitStatus> = {}): GitStatus {
         detached: false,
         head: 'a1b2c3d',
         has_commits: true,
+        has_history: true,
         upstream: null,
         ahead: 0,
         behind: 0,

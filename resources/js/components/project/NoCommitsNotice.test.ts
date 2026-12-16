@@ -24,7 +24,7 @@ const render = async () => {
 
 beforeEach(() => {
     vi.stubGlobal('fetch', fetchMock)
-    status = gitStatus({ has_commits: false, head: null, branch: 'main' })
+    status = gitStatus({ has_commits: false, has_history: false, head: null, branch: 'main' })
     initialCommitReply = { body: { sha: 'a', short_sha: 'a', subject: 'chore: initial commit', branch: 'main' }, status: 201 }
 })
 
@@ -41,6 +41,14 @@ describe('NoCommitsNotice', () => {
         expect(text).toContain('This repository has no commits yet')
         expect(text).toContain('Make an initial commit to enable agent worktrees and diffs')
         expect(text).toContain('main')
+    })
+
+    it('says the branch, not the repository, when other branches have history', async () => {
+        status = gitStatus({ has_commits: false, has_history: true, branch: 'fresh' })
+
+        const w = await render()
+
+        expect(w.get('[data-testid="no-commits-notice"]').text()).toContain('This branch has no commits yet')
     })
 
     it('is hidden for a repository with commits', async () => {
