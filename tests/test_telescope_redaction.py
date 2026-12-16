@@ -1,5 +1,6 @@
 import asyncio
 import json
+import time
 import unittest
 from unittest import mock
 
@@ -521,3 +522,116 @@ class TestOverlappingAndCliPairs(unittest.TestCase):
 
     def test_quoted_flag_value(self):
         self.assertValuesMasked("run --secret 'a b c' done", "a b c")
+
+
+MAX_SECONDS = 1.0
+
+
+def timed(text: str) -> tuple[str, float]:
+    started = time.perf_counter()
+    cleaned = redact(text)
+    return cleaned, time.perf_counter() - started
+
+
+class TestAdversarialInputsStayLinear(unittest.TestCase):
+    def assertFast(self, text: str, secret: str | None = None):
+        cleaned, elapsed = timed(text)
+        self.assertLess(
+            elapsed, MAX_SECONDS, f"{text[:20]!r}... len={len(text)} took {elapsed:.2f}s"
+        )
+        if secret is not None:
+            self.assertNotIn(secret, cleaned)
+
+    def test_repeated_equals_signs(self):
+        for size in (16_384, 65_536):
+            self.assertFast("a=" * (size // 2))
+
+    def test_chained_assignments_and_form_bodies(self):
+        self.assertFast("a=a=" * 8_000)
+        self.assertFast("&".join(f"k{i}=v{i}" for i in range(3_000)))
+
+    def test_flag_floods(self):
+        for size in (16_384, 65_536):
+            self.assertFast("--x " * (size // 4))
+            self.assertFast("-a " * (size // 3))
+
+    def test_repeated_sensitive_keys(self):
+        for size in (16_384, 65_536):
+            self.assertFast(" password=" * (size // 10), "password=x")
+
+    def test_quote_and_backslash_floods(self):
+        for size in (16_384, 65_536):
+            self.assertFast('"' * size)
+            self.assertFast("'" * size)
+            self.assertFast("\\" * size)
+            self.assertFast('password="' + "\\" * size)
+            self.assertFast("password='" + "'" * size)
+
+    def test_comma_and_space_floods(self):
+        for size in (16_384, 65_536):
+            self.assertFast("," * size)
+            self.assertFast(" " * size)
+            self.assertFast("token=" + ", " * (size // 2))
+            self.assertFast("cookie=" + "a, " * (size // 3))
+
+    def test_repeated_prefixes(self):
+        for size in (16_384, 65_536):
+            self.assertFast("token:" * (size // 6))
+            self.assertFast("Bearer " * (size // 7))
+            self.assertFast("eyJ" * (size // 3))
+            self.assertFast("://a:" * (size // 5))
+            self.assertFast("?a" * (size // 2))
+            self.assertFast("#a&" * (size // 3))
+            self.assertFast("?" * size)
+
+    def test_long_opaque_strings(self):
+        for size in (16_384, 65_536):
+            self.assertFast("A" * size)
+            self.assertFast("ey" + "a" * size + ".")
+            self.assertFast("[" * 900)
+
+    def test_secrets_are_still_masked_amid_noise(self):
+        noise = "a=" * 4_000
+        cleaned, _ = timed(f"{noise} password=hunter2 {noise}")
+        self.assertNotIn("hunter2", cleaned)
+
+
+class TestShortFlagAndKeyNarrowing(unittest.TestCase):
+    def test_attached_password_flag_values_are_masked(self):
+        cleaned = redact("mysql -u root -phunter2 db")
+        self.assertNotIn("hunter2", cleaned)
+        self.assertIn("-u root", cleaned)
+        self.assertNotIn("PW9", redact("tool --host h -PPW9xyz"))
+
+    def test_attached_flags_in_plain_prose_are_kept(self):
+        self.assertEqual("see -print for details", redact("see -print for details"))
+
+    def test_compound_key_names_stay_readable_for_short_values(self):
+        kept = {
+            "cache.key": "users",
+            "sort_key": "name",
+            "primary_key": "id",
+            "foreign_key": "user_id",
+            "shortcut_key": "k",
+        }
+        self.assertEqual(kept, redact(kept))
+
+    def test_bare_and_qualified_keys_are_masked(self):
+        for key in [
+            "key",
+            "Key",
+            "api_key",
+            "ssh_key",
+            "private.key",
+            "secret_key",
+            "signing_key",
+            "encryption-key",
+        ]:
+            self.assertEqual({key: MASK}, redact({key: "v"}), key)
+
+    def test_opaque_long_values_under_compound_keys_are_masked(self):
+        self.assertEqual({"cache_key": MASK}, redact({"cache_key": "a" * 20}))
+        self.assertEqual(
+            {"cache_key": "has some spaces in a long value"},
+            redact({"cache_key": "has some spaces in a long value"}),
+        )

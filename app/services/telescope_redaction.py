@@ -1,4 +1,5 @@
 import dataclasses
+import functools
 import json
 import logging
 import re
@@ -32,7 +33,11 @@ SENSITIVE_KEY_PARTS = (
     "sshkey",
     "pwd",
 )
-SENSITIVE_KEY_WORDS = frozenset({"auth", "oauth", "sid", "pw", "pin", "otp", "key"})
+SENSITIVE_KEY_WORDS = frozenset({"auth", "oauth", "sid", "pw", "pin", "otp"})
+KEY_QUALIFIERS = frozenset(
+    {"api", "ssh", "private", "access", "secret", "encryption", "signing", "auth"}
+)
+OPAQUE_VALUE_MIN_LENGTH = 17
 SENSITIVE_EXACT_KEYS = frozenset({"code", "oauthcode", "authcode"})
 NUMERIC_READABLE_KEY = re.compile(
     r"(?:(?:input|output|max|total|prompt|completion|usage|cache|cached|reasoning)tokens?|sessionid)"
@@ -61,18 +66,20 @@ SECRET_VALUE_PATTERN = re.compile(
     r"|\bgithub_pat_[A-Za-z0-9_]{20,}"
     r"|\bsk-[A-Za-z0-9_-]{16,}"
     r"|\bxox[abprs]-[A-Za-z0-9-]{10,}"
-    r"|\beyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}",
+    r"|\beyJ[A-Za-z0-9_-]{5,}+\.[A-Za-z0-9_-]{5,}+\.[A-Za-z0-9_-]{5,}+",
     re.IGNORECASE,
 )
 URL_USERINFO_PATTERN = re.compile(r"(://[^/\s:@]+:)[^@\s/]+(@)")
-URL_PARAMETER_PATTERN = re.compile(r"([?&#])([^=&#\s\"']+)=([^&#\s\"']*)")
+URL_PARAMETER_PATTERN = re.compile(r"([?&#])([^=&#?\s\"']{1,128}+)=([^&#\s\"']*)")
 KEY_VALUE_PATTERN = re.compile(
-    r"""(?P<key>["']?[\w.\-]{1,64}["']?)(?P<separator>\s*[=:]\s*)"""
-    r"""(?P<value>"[^"]*"|'[^']*'|[^\s&,;"')\]}]+)"""
+    r"""(?<![\w.\-])(?P<key>["']?[\w.\-]{1,64}+["']?)(?P<separator>\s*[=:]\s*)"""
 )
+VALUE_PROBE_PATTERN = re.compile(r"""["']?([^\s&,;"')\]}]{0,40})""")
+ATTACHED_PASSWORD_FLAG_PATTERN = re.compile(r"""(?<![\w-])(?P<flag>-[pP])(?P<value>[^\s"'-]\S*)""")
+FLAG_TOKEN_PATTERN = re.compile(r"(?<![\w-])--?[A-Za-z]")
 NEXT_PAIR_PATTERN = re.compile(r"""\s*["']?[\w.\-]{1,64}["']?\s*[=:]""")
 CLI_FLAG_PATTERN = re.compile(
-    r"""(?<![\w-])(?P<flag>--?[A-Za-z][\w-]*)(?P<separator>\s+)(?P<value>"[^"]*"|'[^']*'|[^\s"']+)"""
+    r"""(?<![\w-])(?P<flag>--?[A-Za-z][\w-]{0,64}+)(?P<separator>\s+)(?P<value>"[^"]*"|'[^']*'|[^\s"']+)"""
 )
 UNQUOTED_VALUE_STOPS = "\n&;\"')]}"
 SQL_IDENTIFIER_PATTERN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
@@ -89,18 +96,43 @@ def typed(text: str) -> Any:
     return float(text) if NUMBER_TEXT.fullmatch(text) else text
 
 
-def is_sensitive_key(key: Any, exact: bool = True, value: Any = NO_VALUE) -> bool:
+@functools.lru_cache(maxsize=4096)
+def classify_key(key: str, exact: bool) -> str:
     words = key_words(key)
     joined = "".join(words)
     if NUMERIC_READABLE_KEY.fullmatch(joined):
-        return not isinstance(value, (int, float))
+        return "numeric"
     if exact and joined in SENSITIVE_EXACT_KEYS:
-        return True
-    return (
+        return "sensitive"
+    qualified_key = any(
+        word == "key" and (index == 0 and len(words) == 1 or words[index - 1] in KEY_QUALIFIERS)
+        for index, word in enumerate(words)
+    )
+    if (
         any(part in joined for part in SENSITIVE_KEY_PARTS)
         or bool(SENSITIVE_KEY_WORDS.intersection(words))
+        or qualified_key
         or ("session" in joined and "key" in joined)
-    )
+    ):
+        return "sensitive"
+    return "opaque" if "key" in words else "benign"
+
+
+def is_sensitive_key(key: Any, exact: bool = True, value: Any = NO_VALUE) -> bool:
+    kind = classify_key(str(key), exact)
+    if kind == "numeric":
+        return not isinstance(value, (int, float))
+    if kind == "opaque":
+        return (
+            isinstance(value, str)
+            and len(value) >= OPAQUE_VALUE_MIN_LENGTH
+            and not any(character.isspace() for character in value)
+        )
+    return kind == "sensitive"
+
+
+def probe_value(text: str, position: int) -> Any:
+    return typed(VALUE_PROBE_PATTERN.match(text, position).group(1))
 
 
 def redact_url_parameter(match: re.Match) -> str:
@@ -136,9 +168,8 @@ def unquoted_value_end(text: str, start: int, until_newline: bool) -> int:
     return index
 
 
-def secret_value_end(text: str, match: re.Match, key: str) -> int:
-    start = match.start("value")
-    if text[start] in "\"'":
+def secret_value_end(text: str, start: int, key: str) -> int:
+    if text[start : start + 1] in ('"', "'"):
         return quoted_value_end(text, start)
     return unquoted_value_end(text, start, until_newline="cookie" in "".join(key_words(key)))
 
@@ -149,13 +180,13 @@ def redact_key_values(text: str) -> str:
     while match := KEY_VALUE_PATTERN.search(text, position):
         pieces.append(text[position : match.start()])
         key = match.group("key").strip("\"'")
-        value = match.group("value").strip("\"'")
-        if is_sensitive_key(key, exact=False, value=typed(value)):
+        value_start = match.end()
+        if is_sensitive_key(key, exact=False, value=probe_value(text, value_start)):
             pieces.append(f"{match.group('key')}{match.group('separator')}{MASK}")
-            position = secret_value_end(text, match, key)
+            position = max(secret_value_end(text, value_start, key), value_start)
         else:
-            pieces.append(text[match.start() : match.end("separator")])
-            position = match.end("separator")
+            pieces.append(match.group(0))
+            position = value_start
     pieces.append(text[position:])
     return "".join(pieces)
 
@@ -167,6 +198,13 @@ def redact_cli_flag(match: re.Match) -> str:
     if value.startswith("-") or not sensitive:
         return match.group(0)
     return f"{flag}{match.group('separator')}{MASK}"
+
+
+def redact_attached_password_flags(text: str) -> str:
+    flags = FLAG_TOKEN_PATTERN.finditer(text)
+    if next(flags, None) is None or next(flags, None) is None:
+        return text
+    return ATTACHED_PASSWORD_FLAG_PATTERN.sub(lambda match: f"{match.group('flag')}{MASK}", text)
 
 
 def redact_text(text: str) -> str:
@@ -181,7 +219,8 @@ def redact_text(text: str) -> str:
     text = URL_USERINFO_PATTERN.sub(rf"\1{MASK}\2", text)
     text = URL_PARAMETER_PATTERN.sub(redact_url_parameter, text)
     text = redact_key_values(text)
-    return CLI_FLAG_PATTERN.sub(redact_cli_flag, text)
+    text = CLI_FLAG_PATTERN.sub(redact_cli_flag, text)
+    return redact_attached_password_flags(text)
 
 
 def redact(value: Any) -> Any:
