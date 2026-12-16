@@ -8,6 +8,7 @@ from app.mcp.tools import SpawnAgentInput, SpawnAgentTool
 from app.models.Agent import Agent
 from app.utils.system_prompts import default_system_prompt
 from databases.factories.project_factory import ProjectFactory
+from tests.features.git_test_repo import committed_repo_path
 from tests.test_case import TestCase
 
 
@@ -49,7 +50,7 @@ class TestPmPromptAgentTypes(TestCase):
 class TestSpawnAgentToolAgentTypes(TestCase, DatabaseTransaction):
     async def asyncSetUp(self):
         await super().asyncSetUp()
-        self.project = await ProjectFactory.new().create()
+        self.project = await ProjectFactory.new().create(path=committed_repo_path(self))
 
     async def test_spawns_every_agent_type(self):
         for agent_type in AgentType:

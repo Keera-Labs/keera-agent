@@ -125,6 +125,7 @@ class RepositoryStatus:
     detached: bool = False
     head: str | None = None
     has_commits: bool = False
+    has_history: bool = False
     upstream: str | None = None
     ahead: int = 0
     behind: int = 0
@@ -339,7 +340,13 @@ class GitRepository:
         porcelain = await self.git_ok(
             *lock_flags, "status", "--porcelain=v2", "--branch", "-z", "--untracked-files=all"
         )
-        return _parse_status(porcelain.stdout)
+        status = _parse_status(porcelain.stdout)
+        status.has_history = status.has_commits or await self._has_any_ref()
+        return status
+
+    async def _has_any_ref(self) -> bool:
+        refs = await self.git("for-each-ref", "--count=1", "--format=%(refname)")
+        return refs.ok and bool(refs.text.strip())
 
     async def status(self) -> RepositoryStatus:
         status, unstaged, staged = await asyncio.gather(

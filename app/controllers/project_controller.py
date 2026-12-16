@@ -96,7 +96,14 @@ async def validate_path(request: Request):
     path = request.query_params.get("path", "").strip()
     if not path:
         return JSONResponse(
-            {"exists": False, "expanded": "", "is_git": False, "branch": None, "remote": None}
+            {
+                "exists": False,
+                "expanded": "",
+                "is_git": False,
+                "has_commits": False,
+                "branch": None,
+                "remote": None,
+            }
         )
     expanded = os.path.expanduser(path)
     exists = os.path.isdir(expanded)
@@ -106,6 +113,7 @@ async def validate_path(request: Request):
                 "exists": False,
                 "expanded": expanded,
                 "is_git": False,
+                "has_commits": False,
                 "branch": None,
                 "remote": None,
             }
@@ -116,6 +124,7 @@ async def validate_path(request: Request):
             "exists": True,
             "expanded": expanded,
             "is_git": git_info.is_git,
+            "has_commits": git_info.has_commits,
             "branch": git_info.branch,
             "remote": git_info.remote,
         }

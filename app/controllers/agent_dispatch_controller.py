@@ -5,7 +5,10 @@ import os
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
+from app.actions.agent_repository_guard import ensure_agent_repository_ready
+from app.infrastructure.services.vcs.git.repository_state import RepositoryNotReady
 from app.models.Agent import Agent
+from app.models.Project import Project
 from app.requests.agent_requests import AgentStoreRequest
 from app.resources.agent_resource import AgentResource
 
@@ -15,9 +18,13 @@ async def spawn(request: Request, body: AgentStoreRequest, project_id: int):
     from fastapi_startkit.application import app
 
     from app.actions.agent_create_action import AgentCreateAction
-    from app.models.Project import Project
     from app.terminal.connection_manager import ConnectionManager
 
+    project = await Project.find_or_fail(project_id)
+    try:
+        await ensure_agent_repository_ready(project, body.agent_type)
+    except RepositoryNotReady as e:
+        return JSONResponse({"error": e.message}, status_code=409)
     try:
         agent = await AgentCreateAction(project_id=project_id, request=body).execute()
     except ValueError as e:
@@ -27,7 +34,6 @@ async def spawn(request: Request, body: AgentStoreRequest, project_id: int):
     # Push agent_created to ALL active connections for this project
     # (project terminal + every agent terminal) so the sidebar updates regardless
     # of which WebSocket the frontend is currently listening on.
-    project = await Project.find(project_id)
     if project:
         cwd = os.path.expanduser(project.path)
         payload = _json.dumps({"type": "agent_created", "agent": AgentResource(agent).serialize()})

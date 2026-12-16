@@ -101,3 +101,18 @@ class GitTestRepo:
     def gh_args(self) -> list[str]:
         log = self.base / "gh-args.txt"
         return log.read_text().splitlines() if log.exists() else []
+
+
+def committed_repo_path(test_case) -> str:
+    repo = GitTestRepo(test_case).init()
+    repo.write("README.md", "# project\n")
+    repo.commit_all("initial")
+    return str(repo.root)
+
+
+def without_git_identity(test_case, repo: "GitTestRepo") -> None:
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_AUTHOR", "GIT_COMMITTER"))}
+    patch = mock.patch.dict(os.environ, env, clear=True)
+    patch.start()
+    test_case.addCleanup(patch.stop)
+    repo.git("config", "user.useConfigOnly", "true")

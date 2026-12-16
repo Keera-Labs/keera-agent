@@ -11,6 +11,7 @@ from app.actions.agent_startup import wait_for_agent_cli
 from app.actions.claude_hook_action import agent_env
 from app.actions.relay_delivery import deliver_pending_relay_messages
 from app.domain.settings.services.terminal_launch_service import TerminalLaunchService
+from app.infrastructure.services.vcs.git.repository_state import RepositoryNotReady
 from app.models.Agent import Agent
 from app.models.Project import Project
 from app.services.claude_config_dir import agent_config_dir, provider_config_env
@@ -132,10 +133,20 @@ async def _spawn_agent_session(
         await websocket.close(code=1011, reason="provider unavailable")
         return None
 
+    from app.controllers.agent_trigger_controller import (
+        ensure_agent_worktree_base,
+        prepare_agent_cwd,
+    )
+
+    try:
+        await ensure_agent_worktree_base(agent_record, cwd)
+    except RepositoryNotReady as exc:
+        await websocket.send_text(json.dumps({"type": "error", "message": exc.message}))
+        await websocket.close(code=1011, reason="repository has no commits")
+        return None
+
     session_id = str(uuid.uuid4())
     await Agent.where("id", agent_record.id).update({"session_id": session_id})
-
-    from app.controllers.agent_trigger_controller import prepare_agent_cwd
 
     try:
         agent_cwd = await asyncio.to_thread(

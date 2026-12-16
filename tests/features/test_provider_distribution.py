@@ -10,6 +10,7 @@ from app.models.Agent import Agent
 from app.models.GlobalSettings import GlobalSettings
 from app.requests.agent_requests import AgentStoreRequest
 from databases.factories.project_factory import ProjectFactory
+from tests.features.git_test_repo import committed_repo_path
 from tests.test_case import TestCase
 
 URL = "/api/global-settings"
@@ -79,7 +80,7 @@ class TestProviderDistributionSettings(TestCase):
 class TestProviderDistributionSpawns(TestCase, DatabaseTransaction):
     async def asyncSetUp(self):
         await super().asyncSetUp()
-        self.project = await ProjectFactory.new().create()
+        self.project = await ProjectFactory.new().create(path=committed_repo_path(self))
         await write_global_setting("max_agents_per_project", 10)
 
     async def _distribute(self, providers: list[str]):

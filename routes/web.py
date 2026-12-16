@@ -36,6 +36,7 @@ from app.controllers import (
     git_branch_controller,
     git_commit_controller,
     git_diff_controller,
+    git_initial_commit_controller,
     git_pull_request_controller,
     git_push_controller,
     git_stage_controller,
@@ -89,6 +90,7 @@ router.post("/api/projects/{project_id}/git/stage", git_stage_controller.store)
 router.post("/api/projects/{project_id}/git/unstage", git_stage_controller.destroy)
 router.get("/api/projects/{project_id}/git/commits", git_commit_controller.index)
 router.post("/api/projects/{project_id}/git/commits", git_commit_controller.store)
+router.post("/api/projects/{project_id}/git/initial-commit", git_initial_commit_controller.store)
 router.post("/api/projects/{project_id}/git/push", git_push_controller.store)
 router.get("/api/projects/{project_id}/git/pull-request", git_pull_request_controller.show)
 router.post("/api/projects/{project_id}/git/pull-request", git_pull_request_controller.store)

@@ -6,13 +6,14 @@ from fastapi_startkit.masoniteorm.testing import DatabaseTransaction
 from app.controllers.global_settings_controller import write_global_setting
 from app.models.Agent import Agent
 from databases.factories.project_factory import ProjectFactory
+from tests.features.git_test_repo import committed_repo_path
 from tests.test_case import TestCase
 
 
 class TestAgentProviders(TestCase, DatabaseTransaction):
     async def asyncSetUp(self):
         await super().asyncSetUp()
-        self.project = await ProjectFactory.new().create()
+        self.project = await ProjectFactory.new().create(path=committed_repo_path(self))
 
     async def test_create_codex_agent_persists_provider_and_builds_codex_command(self):
         response = await self.post(
@@ -44,7 +45,7 @@ class TestAgentProviders(TestCase, DatabaseTransaction):
             executable.write("#!/bin/sh\n")
         os.chmod(gemini, 0o755)
         self.addCleanup(os.environ.__setitem__, "PATH", os.environ.get("PATH", ""))
-        os.environ["PATH"] = bin_dir
+        os.environ["PATH"] = f"{bin_dir}{os.pathsep}{os.environ['PATH']}"
         response = await self.post(
             f"/api/projects/{self.project.id}/agents",
             json={"name": "Gemini worker", "provider": "gemini", "complexity": "easy"},

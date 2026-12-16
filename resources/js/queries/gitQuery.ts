@@ -23,6 +23,7 @@ export type GitStatus = {
     detached: boolean
     head: string | null
     has_commits: boolean
+    has_history: boolean
     upstream: string | null
     ahead: number
     behind: number
@@ -321,7 +322,12 @@ export function useGitActions(targetSource: MaybeRefOrGetter<GitTarget | null>) 
         onSettled: refreshStatus,
     })
 
-    const mutations = [stage, unstage, commit, push, createPullRequest]
+    const initialCommit = useMutation({
+        mutation: () => request<GitCommit>(url('initial-commit'), { method: 'POST', body: {} }),
+        onSettled: () => queryCache.invalidateQueries({ key: gitKeys.project(target().projectId) }),
+    })
+
+    const mutations = [stage, unstage, commit, push, createPullRequest, initialCommit]
 
     return {
         stage,
@@ -329,6 +335,7 @@ export function useGitActions(targetSource: MaybeRefOrGetter<GitTarget | null>) 
         commit,
         push,
         createPullRequest,
+        initialCommit,
         isBusy: computed(() => mutations.some(m => m.isLoading.value)),
         error: computed(() => mutations.map(m => m.error.value).find(Boolean) ?? null),
         resetErrors: () => mutations.forEach(m => m.reset()),

@@ -4,6 +4,7 @@ from app.controllers.global_settings_controller import write_global_setting
 from app.models.Agent import Agent
 from app.models.GlobalSettings import GlobalSettings
 from app.models.Project import Project
+from tests.features.git_test_repo import committed_repo_path
 from tests.test_case import TestCase
 
 
@@ -21,9 +22,8 @@ class TestAgents(TestCase):
             "/api/projects",
             json={
                 "name": "test-project",
-                "path": "~/code/test-project",
+                "path": committed_repo_path(self),
                 "language": "Python",
-                "create_dir": True,
             },
         )
         self.project_id = response.json()["id"]
@@ -209,9 +209,8 @@ class TestAgentTypeEnforcement(TestCase):
             "/api/projects",
             json={
                 "name": "test-project",
-                "path": "~/code/test-project",
+                "path": committed_repo_path(self),
                 "language": "Python",
-                "create_dir": True,
             },
         )
         self.project_id = response.json()["id"]
@@ -336,9 +335,8 @@ class TestAgentLimit(TestCase):
             "/api/projects",
             json={
                 "name": "limit-test-project",
-                "path": "~/code/limit-test-project",
+                "path": committed_repo_path(self),
                 "language": "Python",
-                "create_dir": True,
             },
         )
         self.project_id = response.json()["id"]

@@ -15,6 +15,7 @@ from app.controllers.terminal_controller import _build_identity_suffix
 from app.models.Agent import Agent
 from databases.factories.agent_factory import AgentFactory
 from databases.factories.project_factory import ProjectFactory
+from tests.features.git_test_repo import committed_repo_path
 from tests.test_case import TestCase
 
 
@@ -22,9 +23,8 @@ class TestAgentTriggerController(TestCase, DatabaseTransaction):
     async def asyncSetUp(self):
         await super().asyncSetUp()
         # Create a project with a real tmp directory so cwd exists
-        import tempfile
 
-        self._tmpdir = tempfile.mkdtemp()
+        self._tmpdir = committed_repo_path(self)
         self.project = await ProjectFactory.new().create(path=self._tmpdir)
         self.agent = await AgentFactory.new().create(
             project_id=self.project.id,

@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from pathlib import Path
 
+from app.infrastructure.services.vcs.git.repository_state import inspect_repository
 from app.services.process import CommandError, run_command
 
 
@@ -9,6 +10,7 @@ class GitProbeResult:
     is_git: bool
     branch: str | None
     remote: str | None
+    has_commits: bool = False
 
 
 async def _run_git(path: str, args: list[str]) -> str | None:
@@ -38,11 +40,9 @@ def _format_remote(url: str | None) -> str | None:
 
 
 async def probe_git_directory(path: str) -> GitProbeResult:
-    inside = await _run_git(path, ["rev-parse", "--is-inside-work-tree"])
-    if inside != "true":
+    state = await inspect_repository(path)
+    if not state.is_repository:
         return GitProbeResult(is_git=False, branch=None, remote=None)
-    branch = await _run_git(path, ["symbolic-ref", "--short", "HEAD"]) or await _run_git(
-        path, ["rev-parse", "--abbrev-ref", "HEAD"]
-    )
+    branch = state.branch or await _run_git(path, ["rev-parse", "--abbrev-ref", "HEAD"])
     remote = _format_remote(await _run_git(path, ["remote", "get-url", "origin"]))
-    return GitProbeResult(is_git=True, branch=branch, remote=remote)
+    return GitProbeResult(is_git=True, branch=branch, remote=remote, has_commits=state.has_commits)

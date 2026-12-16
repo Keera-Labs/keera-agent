@@ -6,10 +6,13 @@ from fastapi import Request
 from fastapi.responses import JSONResponse
 
 from app.actions.agent_delete_action import AgentDeleteAction
+from app.actions.agent_repository_guard import ensure_agent_repository_ready
 from app.actions.agent_status_action import broadcast_sidebar_agent_change
 from app.controllers.agent_default_controller import _set_project_default
+from app.infrastructure.services.vcs.git.repository_state import RepositoryNotReady
 from app.infrastructure.terminal.session_stopper import stop_agent_session  # noqa: F401
 from app.models.Agent import Agent
+from app.models.Project import Project
 from app.requests.agent_requests import AgentStoreRequest, AgentUpdateRequest
 from app.resources.agent_resource import AgentResource
 
@@ -33,6 +36,11 @@ async def index(request: Request, project_id: int):
 async def store(request: Request, body: AgentStoreRequest, project_id: int):
     from app.actions.agent_create_action import AgentCreateAction
 
+    project = await Project.find_or_fail(project_id)
+    try:
+        await ensure_agent_repository_ready(project, body.agent_type)
+    except RepositoryNotReady as e:
+        return JSONResponse({"error": e.message}, status_code=409)
     try:
         agent = await AgentCreateAction(project_id=project_id, request=body).execute()
     except ValueError as e:
