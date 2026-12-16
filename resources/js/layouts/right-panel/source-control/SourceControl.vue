@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ChevronDown, CircleAlert, CircleCheck, GitBranch, GitPullRequest, X } from '@lucide/vue'
 import { computed } from 'vue'
+import NoCommitsNotice from '@/components/project/NoCommitsNotice.vue'
 import { useGitBase } from '@/composables/useGitBase'
 import { useGitWorktree, worktreeLabel } from '@/composables/useGitWorktree'
 import { useRefetchOnWindowFocus } from '@/composables/useRefetchOnWindowFocus'
@@ -183,6 +184,7 @@ const outlineButton = 'shrink-0 h-10 flex items-center justify-center gap-1.5 px
         </div>
 
         <template v-else-if="status">
+            <NoCommitsNotice v-if="target?.worktree === null" class="mx-3 mt-2" :project-id="project.id" />
             <div class="flex-1 min-h-0 overflow-y-auto overflow-x-hidden pt-1">
                 <p v-if="branchQuery.error.value" role="alert" class="px-3 py-2 text-danger">
                     {{ branchQuery.error.value.message }}

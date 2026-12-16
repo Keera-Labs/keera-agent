@@ -11,6 +11,7 @@ interface ValidatePathResponse {
     exists: boolean
     expanded: string
     is_git: boolean
+    has_commits: boolean
     branch: string | null
     remote: string | null
 }
@@ -286,6 +287,9 @@ async function submit(createDir = false) {
                         <template v-if="validation.branch">
                             · on <span class="font-mono">{{ validation.branch }}</span>
                         </template>
+                    </span>
+                    <span v-if="!validation.has_commits" data-testid="add-project-no-commits" class="text-[#6B6A66]">
+                        · No commits yet: make an initial commit to enable agent worktrees and diffs.
                     </span>
                 </div>
                 <div

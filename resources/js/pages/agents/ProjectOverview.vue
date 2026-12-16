@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import NoCommitsNotice from '@/components/project/NoCommitsNotice.vue'
 import ConfirmDeleteAgentModal from '@/components/modals/ConfirmDeleteAgentModal.vue'
 import Icon from '@/components/ui/Icon.vue'
 import { orchestratedCount, type ProjectAgent } from '@/queries/agentQuery'
@@ -65,6 +66,8 @@ const pillClass = 'inline-flex items-center gap-1.5 bg-surface border border-str
                 </template>
                 <span class="text-zinc-900 font-semibold">{{ project.name }}</span>
             </div>
+
+            <NoCommitsNotice class="mb-4" :project-id="project.id" />
 
             <!-- Header row: title + description + pills, and New Agent button -->
             <div class="flex items-start gap-5">
