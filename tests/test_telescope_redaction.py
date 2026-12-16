@@ -3,10 +3,25 @@ import json
 import unittest
 from unittest import mock
 
-from fastapi_startkit_telescope.events import Entry, LogEvent, QueryEvent
+from fastapi_startkit_telescope.events import (
+    EVENT_TYPES,
+    CacheEvent,
+    ClientRequestEvent,
+    Entry,
+    ExceptionEvent,
+    LogEvent,
+    QueryEvent,
+    RequestEvent,
+    SpanEvent,
+)
 
 from app.services import telescope_redaction
-from app.services.telescope_redaction import MASK, install_redaction, redact
+from app.services.telescope_redaction import (
+    MASK,
+    REDACTION_FAILED,
+    install_redaction,
+    redact,
+)
 
 JWT = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTYifQ.c2lnbmF0dXJlMTIzNDU"
 GITHUB_TOKEN = "ghp_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4"
@@ -143,7 +158,7 @@ class TestKeyObfuscation(unittest.TestCase):
             "output_tokens": 6,
             "max_tokens": 7,
             "total_tokens": 8,
-            "session_id": "abc",
+            "session_id": 12,
             "authority": "x",
         }
         self.assertEqual(kept, redact(kept))
@@ -288,3 +303,221 @@ class TestRedactionFailure(unittest.TestCase):
     def test_huge_strings_are_truncated(self):
         [entry] = stored_through_redaction(log_entry("x" * 500_000))
         self.assertLess(len(entry.event.message), 70_000)
+
+
+class TestUsageCounterAllowance(unittest.TestCase):
+    def test_numeric_usage_counters_are_readable(self):
+        data = {
+            "max_tokens": 5,
+            "maxTokens": 5,
+            "input_token": 5,
+            "input_tokens": 1.5,
+            "session_id": 12,
+        }
+        self.assertEqual(data, redact(data))
+
+    def test_string_or_container_values_under_usage_names_are_masked(self):
+        for value in ["secret", ["a"], {"a": 1}]:
+            self.assertEqual({"max_tokens": MASK}, redact({"max_tokens": value}))
+        self.assertEqual({"maxTokens": MASK}, redact({"maxTokens": "x"}))
+        self.assertEqual({"session_id": MASK}, redact({"session_id": "abc"}))
+
+    def test_prefixed_or_suffixed_usage_names_are_masked_even_when_numeric(self):
+        for key in ["refresh_input_token", "api_cache_token", "usage_token_secret"]:
+            self.assertEqual({key: MASK}, redact({key: "x"}), key)
+            self.assertEqual({key: MASK}, redact({key: 5}), key)
+
+
+class TestExtraSensitiveKeys(unittest.TestCase):
+    def test_additional_key_names_are_masked(self):
+        for key in [
+            "passphrase",
+            "sessionid",
+            "PHPSESSID",
+            "jwt",
+            "sshKey",
+            "pwd",
+            "pw",
+            "otp",
+            "pin",
+            "sid",
+            "key",
+            "ssh_key",
+        ]:
+            self.assertEqual({key: MASK}, redact({key: "v"}), key)
+
+    def test_look_alike_words_are_kept(self):
+        kept = {
+            "pinned": True,
+            "spin": 1,
+            "keyboard": "x",
+            "pwned": 0,
+            "sidebar": "left",
+            "options": "o",
+        }
+        self.assertEqual(kept, redact(kept))
+
+    def test_pw_assignments_in_sql_mask_bindings(self):
+        [entry] = stored_through_redaction(
+            query_entry("UPDATE users SET pw=%s WHERE id=%s", ["hunter2", 4])
+        )
+        self.assertNotIn("hunter2", json.dumps(entry.event.bindings))
+
+
+class TestFreeTextValueExtent(unittest.TestCase):
+    def assertValuesMasked(self, text: str, *secrets: str):
+        cleaned = redact(text)
+        for secret in secrets:
+            self.assertNotIn(secret, cleaned, text)
+        return cleaned
+
+    def test_unquoted_multi_word_values_are_masked_to_the_end_of_the_line(self):
+        self.assertValuesMasked("secret = a1 b2 c3", "a1", "b2", "c3")
+
+    def test_value_stops_at_the_next_pair(self):
+        cleaned = self.assertValuesMasked("password=p1 p2,title=visible", "p1", "p2")
+        self.assertIn("title=visible", cleaned)
+
+    def test_value_stops_at_a_newline_and_ampersand(self):
+        cleaned = self.assertValuesMasked(
+            "token=t1 t2\nnext line\nsecret=s1&page=2", "t1", "t2", "s1"
+        )
+        self.assertIn("next line", cleaned)
+        self.assertIn("page=2", cleaned)
+
+    def test_escaped_quotes_inside_quoted_values(self):
+        cleaned = self.assertValuesMasked('password: "x \\" y z" end', "x", " y", "z")
+        self.assertIn("end", cleaned)
+
+    def test_doubled_quotes_inside_quoted_values(self):
+        cleaned = self.assertValuesMasked("password = 'it''s a secret' tail", "it", "secret")
+        self.assertIn("tail", cleaned)
+
+    def test_cookie_header_values_are_masked_across_all_pairs(self):
+        self.assertValuesMasked("Cookie: a=1; b=2; c=3", "a=1", "b=2", "c=3")
+        self.assertValuesMasked("Set-Cookie: sid=abc; Path=/; HttpOnly", "abc")
+
+    def test_numeric_usage_pairs_in_text_are_readable(self):
+        text = "max_tokens=5 input_tokens: 7 title=ok"
+        self.assertEqual(text, redact(text))
+
+
+def deep(depth: int = 3000) -> dict:
+    nested: dict = {"leaf": "deep-secret"}
+    for _ in range(depth):
+        nested = {"n": nested}
+    return nested
+
+
+def span_fields(**extra) -> dict:
+    return {
+        "span_id": "s1",
+        "parent_id": None,
+        "title": "T",
+        "start_ms": 0.0,
+        "duration_ms": 1.0,
+        **extra,
+    }
+
+
+def sample_events() -> dict:
+    payload = deep()
+    span = SpanEvent(**span_fields(kind="request", label="deep-secret", attributes=payload))
+    return {
+        "request": RequestEvent(
+            method="GET",
+            path="/deep-secret",
+            route="/r",
+            status=500,
+            duration_ms=2.0,
+            user="deep-secret",
+            request=payload,
+            span=span,
+        ),
+        "query": QueryEvent(**span_fields(sql="select deep-secret", bindings=payload, table="t")),
+        "client_request": ClientRequestEvent(
+            **span_fields(label="deep-secret", request_body=payload, url="http://x/deep-secret")
+        ),
+        "cache": CacheEvent(**span_fields(key=payload)),
+        "span": span,
+        "exception": ExceptionEvent(
+            type="ValueError", message="deep-secret", stacktrace="deep-secret", frames=[payload]
+        ),
+        "log": LogEvent(level="INFO", logger="x", message=payload),
+    }
+
+
+class TestPlaceholderForEveryEventType(unittest.TestCase):
+    def test_every_event_type_is_covered(self):
+        self.assertEqual(set(EVENT_TYPES), set(sample_events()))
+
+    def test_a_deep_payload_stores_a_valid_placeholder_without_raw_data(self):
+        for entry_type, event in sample_events().items():
+            with (
+                self.subTest(entry_type),
+                self.assertLogs("app.services.telescope_redaction", "WARNING") as logs,
+            ):
+                [stored] = stored_through_redaction(
+                    Entry(event=event, batch_id="b", created_at=None)
+                )
+            self.assertEqual(entry_type, stored.event.entry_type)
+            content = stored.event.to_content()
+            self.assertNotIn("deep-secret", json.dumps(content, default=repr))
+            type(stored.event).from_content(json.loads(json.dumps(content, default=repr)))
+            self.assertIn("stored a placeholder", "".join(logs.output))
+            self.assertNotIn("dropped", "".join(logs.output))
+
+    def test_request_placeholder_keeps_non_sensitive_metadata(self):
+        [stored] = stored_through_redaction(
+            Entry(event=sample_events()["request"], batch_id="b", created_at=None)
+        )
+        self.assertEqual(
+            ("GET", 500, 2.0), (stored.event.method, stored.event.status, stored.event.duration_ms)
+        )
+        self.assertEqual(REDACTION_FAILED, stored.event.path)
+
+    def test_a_dropped_entry_takes_its_whole_batch_with_it(self):
+        broken = Entry(event=log_entry("x").event, batch_id="a", created_at=None)
+        sibling = Entry(event=log_entry("y").event, batch_id="a", created_at=None)
+        other = Entry(event=log_entry("z").event, batch_id="b", created_at=None)
+        with (
+            mock.patch.object(telescope_redaction, "scrub_entry", side_effect=ValueError),
+            mock.patch.object(
+                telescope_redaction,
+                "placeholder_event",
+                side_effect=lambda event: 1 / 0 if event is broken.event else event,
+            ),
+        ):
+            with self.assertLogs("app.services.telescope_redaction", "WARNING") as logs:
+                stored = stored_through_redaction(broken, sibling, other)
+        self.assertEqual({"b"}, {entry.batch_id for entry in stored})
+        self.assertIn("dropped the entry", "".join(logs.output))
+
+
+class TestOverlappingAndCliPairs(unittest.TestCase):
+    def assertValuesMasked(self, text: str, *secrets: str):
+        cleaned = redact(text)
+        for secret in secrets:
+            self.assertNotIn(secret, cleaned, text)
+        return cleaned
+
+    def test_pair_inside_a_quoted_value_of_another_key(self):
+        self.assertValuesMasked("INSERT name='password=hunter2' x", "hunter2")
+
+    def test_pair_chained_after_another_key(self):
+        self.assertValuesMasked("data=password=hunter2", "hunter2")
+
+    def test_space_separated_long_flags(self):
+        cleaned = self.assertValuesMasked(
+            "run --password hunter2 --token abc123 --name keep", "hunter2", "abc123"
+        )
+        self.assertIn("--name keep", cleaned)
+
+    def test_short_password_flag(self):
+        self.assertValuesMasked("mysql -u root -p hunter2 db", "hunter2")
+
+    def test_flag_followed_by_another_flag_is_untouched(self):
+        self.assertEqual("run --token --verbose", redact("run --token --verbose"))
+
+    def test_quoted_flag_value(self):
+        self.assertValuesMasked("run --secret 'a b c' done", "a b c")

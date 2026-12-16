@@ -25,13 +25,35 @@ SENSITIVE_KEY_PARTS = (
     "bearer",
     "privatekey",
     "accesskey",
+    "passphrase",
+    "sessionid",
+    "phpsessid",
+    "jwt",
+    "sshkey",
+    "pwd",
 )
-SENSITIVE_KEY_WORDS = frozenset({"auth", "oauth"})
+SENSITIVE_KEY_WORDS = frozenset({"auth", "oauth", "sid", "pw", "pin", "otp", "key"})
 SENSITIVE_EXACT_KEYS = frozenset({"code", "oauthcode", "authcode"})
-USAGE_TOKEN_COUNT = re.compile(
-    r"(?:input|output|max|total|prompt|completion|usage|cache|cached|reasoning)tokens?"
+NUMERIC_READABLE_KEY = re.compile(
+    r"(?:(?:input|output|max|total|prompt|completion|usage|cache|cached|reasoning)tokens?|sessionid)"
 )
-PLACEHOLDER_STRING_KEYS = frozenset({"method", "level", "logger", "type", "title", "span_status"})
+NUMBER_TEXT = re.compile(r"-?\d+(?:\.\d+)?")
+NO_VALUE = object()
+PLACEHOLDER_STRING_KEYS = frozenset(
+    {
+        "method",
+        "level",
+        "logger",
+        "type",
+        "title",
+        "span_status",
+        "kind",
+        "route",
+        "span_id",
+        "parent_id",
+        "trace_id",
+    }
+)
 
 SECRET_VALUE_PATTERN = re.compile(
     r"\b(?:Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}"
@@ -48,6 +70,11 @@ KEY_VALUE_PATTERN = re.compile(
     r"""(?P<key>["']?[\w.\-]{1,64}["']?)(?P<separator>\s*[=:]\s*)"""
     r"""(?P<value>"[^"]*"|'[^']*'|[^\s&,;"')\]}]+)"""
 )
+NEXT_PAIR_PATTERN = re.compile(r"""\s*["']?[\w.\-]{1,64}["']?\s*[=:]""")
+CLI_FLAG_PATTERN = re.compile(
+    r"""(?<![\w-])(?P<flag>--?[A-Za-z][\w-]*)(?P<separator>\s+)(?P<value>"[^"]*"|'[^']*'|[^\s"']+)"""
+)
+UNQUOTED_VALUE_STOPS = "\n&;\"')]}"
 SQL_IDENTIFIER_PATTERN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
 
@@ -58,14 +85,19 @@ def key_words(key: Any) -> list[str]:
     return re.findall(r"[a-z0-9]+", text.lower())
 
 
-def is_sensitive_key(key: Any, exact: bool = True) -> bool:
+def typed(text: str) -> Any:
+    return float(text) if NUMBER_TEXT.fullmatch(text) else text
+
+
+def is_sensitive_key(key: Any, exact: bool = True, value: Any = NO_VALUE) -> bool:
     words = key_words(key)
     joined = "".join(words)
+    if NUMERIC_READABLE_KEY.fullmatch(joined):
+        return not isinstance(value, (int, float))
     if exact and joined in SENSITIVE_EXACT_KEYS:
         return True
-    remainder = USAGE_TOKEN_COUNT.sub("", joined)
     return (
-        any(part in remainder for part in SENSITIVE_KEY_PARTS)
+        any(part in joined for part in SENSITIVE_KEY_PARTS)
         or bool(SENSITIVE_KEY_WORDS.intersection(words))
         or ("session" in joined and "key" in joined)
     )
@@ -73,14 +105,68 @@ def is_sensitive_key(key: Any, exact: bool = True) -> bool:
 
 def redact_url_parameter(match: re.Match) -> str:
     separator, key, value = match.groups()
-    return f"{separator}{key}={MASK if is_sensitive_key(key) else value}"
+    return f"{separator}{key}={MASK if is_sensitive_key(key, value=typed(value)) else value}"
 
 
-def redact_key_value(match: re.Match) -> str:
-    key = match.group("key")
-    if not is_sensitive_key(key.strip("\"'"), exact=False):
+def quoted_value_end(text: str, start: int) -> int:
+    quote = text[start]
+    index = start + 1
+    while index < len(text) and text[index] != "\n":
+        if text[index] == "\\":
+            index += 2
+        elif text[index] == quote:
+            if text[index + 1 : index + 2] != quote:
+                return index + 1
+            index += 2
+        else:
+            index += 1
+    return min(index, len(text))
+
+
+def unquoted_value_end(text: str, start: int, until_newline: bool) -> int:
+    index = start
+    while index < len(text) and text[index] != "\n":
+        character = text[index]
+        if not until_newline:
+            if character in UNQUOTED_VALUE_STOPS:
+                break
+            if character == "," and NEXT_PAIR_PATTERN.match(text, index + 1):
+                break
+        index += 1
+    return index
+
+
+def secret_value_end(text: str, match: re.Match, key: str) -> int:
+    start = match.start("value")
+    if text[start] in "\"'":
+        return quoted_value_end(text, start)
+    return unquoted_value_end(text, start, until_newline="cookie" in "".join(key_words(key)))
+
+
+def redact_key_values(text: str) -> str:
+    pieces = []
+    position = 0
+    while match := KEY_VALUE_PATTERN.search(text, position):
+        pieces.append(text[position : match.start()])
+        key = match.group("key").strip("\"'")
+        value = match.group("value").strip("\"'")
+        if is_sensitive_key(key, exact=False, value=typed(value)):
+            pieces.append(f"{match.group('key')}{match.group('separator')}{MASK}")
+            position = secret_value_end(text, match, key)
+        else:
+            pieces.append(text[match.start() : match.end("separator")])
+            position = match.end("separator")
+    pieces.append(text[position:])
+    return "".join(pieces)
+
+
+def redact_cli_flag(match: re.Match) -> str:
+    flag = match.group("flag")
+    value = match.group("value")
+    sensitive = flag == "-p" or is_sensitive_key(flag.lstrip("-"), exact=False, value=typed(value))
+    if value.startswith("-") or not sensitive:
         return match.group(0)
-    return f"{key}{match.group('separator')}{MASK}"
+    return f"{flag}{match.group('separator')}{MASK}"
 
 
 def redact_text(text: str) -> str:
@@ -94,12 +180,16 @@ def redact_text(text: str) -> str:
     text = SECRET_VALUE_PATTERN.sub(MASK, text)
     text = URL_USERINFO_PATTERN.sub(rf"\1{MASK}\2", text)
     text = URL_PARAMETER_PATTERN.sub(redact_url_parameter, text)
-    return KEY_VALUE_PATTERN.sub(redact_key_value, text)
+    text = redact_key_values(text)
+    return CLI_FLAG_PATTERN.sub(redact_cli_flag, text)
 
 
 def redact(value: Any) -> Any:
     if isinstance(value, dict):
-        return {key: MASK if is_sensitive_key(key) else redact(item) for key, item in value.items()}
+        return {
+            key: MASK if is_sensitive_key(key, value=item) else redact(item)
+            for key, item in value.items()
+        }
     if isinstance(value, (list, tuple)):
         return [redact(item) for item in value]
     if isinstance(value, str):
@@ -108,7 +198,7 @@ def redact(value: Any) -> Any:
 
 
 def sql_names_sensitive_column(sql: str) -> bool:
-    return any(is_sensitive_key(name) for name in SQL_IDENTIFIER_PATTERN.findall(sql))
+    return any(is_sensitive_key(name, value=0) for name in SQL_IDENTIFIER_PATTERN.findall(sql))
 
 
 def mask_all(value: Any) -> Any:
@@ -148,16 +238,18 @@ def placeholder_value(key: str, value: Any) -> Any:
         return {}
     if isinstance(value, (list, tuple)):
         return []
+    if dataclasses.is_dataclass(value):
+        return placeholder_event(value)
     return REDACTION_FAILED
 
 
-def placeholder_entry(entry: Any) -> Any:
-    event = entry.event
-    content = {
+def placeholder_event(event: Any) -> Any:
+    changes = {
         field.name: placeholder_value(field.name, getattr(event, field.name))
         for field in dataclasses.fields(event)
+        if field.init
     }
-    return dataclasses.replace(entry, event=type(event).from_content(content), tags=[])
+    return dataclasses.replace(event, **changes)
 
 
 def scrub_entry(entry: Any) -> Any:
@@ -174,21 +266,34 @@ def redact_entry(entry: Any) -> Any | None:
     try:
         return scrub_entry(entry)
     except Exception as error:
-        logger.warning(
-            "Telescope entry redaction failed (%s); stored a placeholder", type(error).__name__
-        )
+        scrub_error = type(error).__name__
     try:
-        return placeholder_entry(entry)
+        placeholder = dataclasses.replace(entry, event=placeholder_event(entry.event), tags=[])
     except Exception as error:
-        logger.warning("Telescope placeholder failed (%s); dropped the entry", type(error).__name__)
+        logger.warning(
+            "Telescope redaction failed (%s) and no placeholder could be built (%s); dropped the entry",
+            scrub_error,
+            type(error).__name__,
+        )
         return None
+    logger.warning("Telescope redaction failed (%s); stored a placeholder instead", scrub_error)
+    return placeholder
+
+
+def redact_entries(entries: list) -> list:
+    redacted = [(entry, redact_entry(entry)) for entry in entries]
+    dropped_batches = {entry.batch_id for entry, result in redacted if result is None}
+    return [
+        result
+        for entry, result in redacted
+        if result is not None and entry.batch_id not in dropped_batches
+    ]
 
 
 def install_redaction(telescope: Any) -> None:
     store = telescope.storage.store
 
     async def redacting_store(entries: list) -> None:
-        redacted = [redact_entry(entry) for entry in entries]
-        await store([entry for entry in redacted if entry is not None])
+        await store(redact_entries(entries))
 
     telescope.storage.store = redacting_store
