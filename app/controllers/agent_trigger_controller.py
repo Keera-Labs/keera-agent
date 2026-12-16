@@ -16,6 +16,10 @@ from app.actions.agent_status_action import CLEARED_ATTENTION, live_agent, notif
 from app.actions.claude_hook_action import ClaudeHookAction, agent_env
 from app.actions.relay_delivery import deliver_pending_relay_messages
 from app.actions.terminal_write_action import TerminalWriteAction
+from app.infrastructure.services.vcs.git.repository_state import (
+    RepositoryNotReady,
+    ensure_worktree_base,
+)
 from app.models.Agent import Agent
 from app.models.Project import Project
 from app.services.claude_config_dir import agent_config_dir, provider_config_env
@@ -100,10 +104,20 @@ async def trigger(request: Request, agent_id: int):
     except RuntimeError as exc:
         return JSONResponse({"error": str(exc)}, status_code=422)
 
-    # No PTY running — spawn a headless terminal and run claude interactively
     cwd = os.path.expanduser(project.path)
+    try:
+        await ensure_agent_worktree_base(agent, cwd)
+    except RepositoryNotReady as exc:
+        return JSONResponse({"error": exc.message}, status_code=409)
+
+    # No PTY running — spawn a headless terminal and run claude interactively
     asyncio.create_task(_spawn_headless_agent(agent, project, cwd, message))
     return JSONResponse({"status": "starting", "message": "Agent is starting up..."})
+
+
+async def ensure_agent_worktree_base(agent, cwd: str) -> None:
+    if getattr(agent, "use_worktree", True):
+        await ensure_worktree_base(cwd)
 
 
 def prepare_agent_cwd(agent, cwd: str, copy_paths: list[str] | None = None) -> str:
@@ -306,6 +320,20 @@ async def _spawn_headless_agent(agent, project, cwd: str, initial_message: str) 
                 "attention_kind": "permission",
                 "attention_prompt": str(exc),
                 "current_activity": str(exc),
+            }
+        ):
+            await notify_agent_status(agent, "needs_input", "permission")
+        return
+
+    try:
+        await ensure_agent_worktree_base(agent, cwd)
+    except RepositoryNotReady as exc:
+        if await live_agent(agent.id).update(
+            {
+                "status": "needs_input",
+                "attention_kind": "permission",
+                "attention_prompt": exc.message,
+                "current_activity": exc.message,
             }
         ):
             await notify_agent_status(agent, "needs_input", "permission")

@@ -3,6 +3,7 @@
 import datetime
 import json
 import os
+from pathlib import Path
 from typing import Literal, Optional, Union
 
 from fastapi_startkit.mcp import Response, Tool
@@ -16,6 +17,7 @@ from app.actions.agent_health_action import (
     record_heartbeat,
 )
 from app.actions.command_run_start_action import start_command_run
+from app.actions.create_initial_commit_action import CreateInitialCommitAction
 from app.application.api.tasks.requests.task_request import TaskReviewFields
 from app.application.mcp.tools.project_tools import PROJECT_TOOLS
 from app.constant.agent_types import DEFAULT_AGENT_TYPE, AgentType
@@ -31,6 +33,10 @@ from app.domain.tasks.services.task_writes import (
 )
 from app.events.sidebar_events import SidebarScope, broadcast_sidebar_changed
 from app.exceptions.task_rule_rejected_error import TaskRuleRejectedError
+from app.infrastructure.services.vcs.git.repository_state import (
+    RepositoryNotReady,
+    ensure_worktree_base,
+)
 from app.models.Command import Command
 from app.models.Project import Project
 from app.models.Task import REVIEW_FIELDS, Task
@@ -998,6 +1004,12 @@ class SpawnAgentTool(Tool):
                 f"Error: agent limit ({limit}) reached for project '{project.name}'. Delete an agent first."
             )
 
+        if arguments.get("agent_type", DEFAULT_AGENT_TYPE.value) != AgentType.PM.value:
+            try:
+                await ensure_worktree_base(os.path.expanduser(project.path))
+            except RepositoryNotReady as exc:
+                return Response.text(f"Error: {exc.message}")
+
         # Build the request outside the try so a validation error (e.g. a missing
         # or invalid complexity) surfaces instead of being swallowed as an
         # "Error:" string — only the limit ValueError from execute() is caught.
@@ -1424,6 +1436,40 @@ class UpdateCommandTool(Tool):
         )
 
 
+class CreateInitialCommitInput(BaseModel):
+    project_path: str = Field(
+        description="Absolute path of the project (use the current working directory)."
+    )
+
+
+class CreateInitialCommitTool(Tool):
+    name = "create_initial_commit"
+    description = (
+        "Create an empty initial commit ('chore: initial commit') in a project whose git "
+        "repository has no commits yet, so agent worktrees can be created. Stages nothing and "
+        "uses the repository's own git identity; fails if user.name/user.email are not set."
+    )
+
+    def schema(self):
+        return CreateInitialCommitInput
+
+    async def handle(self, arguments: dict) -> Response:
+        project = await _project_by_path(arguments["project_path"])
+        if not project:
+            return Response.text(
+                f"Error: no Keera project found at path '{arguments['project_path']}'"
+            )
+        try:
+            commit = await CreateInitialCommitAction.prepare(
+                Path(project.path).expanduser()
+            ).execute()
+        except CommandError as exc:
+            return Response.text(f"Error: {exc.message}")
+        return Response.text(
+            f"Created initial commit {commit['short_sha']} on {commit['branch'] or 'HEAD'}"
+        )
+
+
 # ── tool list ─────────────────────────────────────────────────────────────────
 
 KEERA_TOOLS = [
@@ -1447,4 +1493,5 @@ KEERA_TOOLS = [
     ListCommandsTool,
     RunCommandTool,
     UpdateCommandTool,
+    CreateInitialCommitTool,
 ]

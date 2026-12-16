@@ -30,6 +30,7 @@ from app.models.Task import Task
 from databases.factories.agent_factory import AgentFactory
 from databases.factories.project_factory import ProjectFactory
 from databases.factories.task_factory import TaskFactory
+from tests.features.git_test_repo import committed_repo_path
 from tests.frozen_datetime import freeze_now
 from tests.test_case import TestCase
 
@@ -723,7 +724,7 @@ class TestSpawnAgentTool(TestCase, DatabaseTransaction):
 
     async def asyncSetUp(self):
         await super().asyncSetUp()
-        self.project = await ProjectFactory.new().create()
+        self.project = await ProjectFactory.new().create(path=committed_repo_path(self))
         self.tool = SpawnAgentTool()
 
     @staticmethod
@@ -766,7 +767,7 @@ class TestSpawnAgentTool(TestCase, DatabaseTransaction):
     async def test_project_forced_to_orchestrator_project(self):
         from app.models.Agent import Agent
 
-        other_project = await ProjectFactory.new().create()
+        other_project = await ProjectFactory.new().create(path=committed_repo_path(self))
         orchestrator = await AgentFactory.new().create(
             project_id=self.project.id,
             name="Orchestrator",
@@ -854,7 +855,7 @@ class TestSpawnAgentComplexity(TestCase, DatabaseTransaction):
         from app.controllers.global_settings_controller import write_global_setting
 
         await write_global_setting("max_agents_per_project", 6)
-        self.project = await ProjectFactory.new().create()
+        self.project = await ProjectFactory.new().create(path=committed_repo_path(self))
         self.tool = SpawnAgentTool()
 
     async def _spawn(self, **kwargs) -> Agent:
