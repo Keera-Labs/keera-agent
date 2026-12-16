@@ -1,62 +1,38 @@
 import createDOMPurify, { type DOMPurify } from 'dompurify'
+import { formatMermaidError, type MermaidTheme } from './mermaidCore'
 import { prepareMermaidSource } from './mermaidSource'
 
-export type MermaidTheme = 'light' | 'dark'
+export type { MermaidTheme }
 
 export type MermaidRenderResult =
     | { ok: true; svg: string }
     | { ok: false; error: string; blocked?: true }
 
-interface MermaidApi {
-    initialize: (config: Record<string, unknown>) => void
-    render: (id: string, text: string) => Promise<{ svg: string }>
+export interface MermaidTransportRequest {
+    id: string
+    text: string
+    theme: MermaidTheme
 }
 
-const LOCKED_CONFIG_KEYS = [
-    'secure',
-    'securityLevel',
-    'startOnLoad',
-    'maxTextSize',
-    'maxEdges',
-    'suppressErrorRendering',
-    'themeCSS',
-    'themeVariables',
-    'fontFamily',
-    'altFontFamily',
-    'htmlLabels',
-    'dompurifyConfig',
-    'flowchart',
-    'sequence',
-    'class',
-    'gantt',
-    'er',
-    'state',
-    'architecture',
-    'layout',
-    'look',
-    'theme',
-    'logLevel',
-    'deterministicIds',
-    'deterministicIDSeed',
-    'arrowMarkerAbsolute',
-]
+export type MermaidTransportResult = { ok: true; svg: string } | { ok: false; error: string }
 
-const MERMAID_LABEL_SANITIZER_CONFIG = {
-    FORBID_TAGS: ['img', 'image', 'style', 'link', 'script', 'iframe', 'object', 'embed', 'video', 'audio', 'source', 'use', 'feImage', 'base', 'meta'],
-    FORBID_ATTR: ['src', 'srcset', 'href', 'xlink:href', 'style', 'background', 'poster'],
-}
+export type MermaidTransport = (request: MermaidTransportRequest) => Promise<MermaidTransportResult>
 
 const MAX_CACHE_ENTRIES = 200
 const renderCache = new Map<string, MermaidRenderResult>()
 
-let mermaidPromise: Promise<MermaidApi> | null = null
+let transport: MermaidTransport | null = null
 let svgPurifier: DOMPurify | null = null
 let renderSequence = 0
 let renderQueue: Promise<unknown> = Promise.resolve()
 
-export function loadMermaid(): Promise<MermaidApi> {
-    mermaidPromise ??= import('mermaid').then(module => module.default as unknown as MermaidApi)
-    return mermaidPromise
+export function setMermaidTransport(next: MermaidTransport | null): void {
+    transport = next
+}
+
+async function resolveTransport(): Promise<MermaidTransport> {
+    transport ??= (await import('./mermaidFrame/frameTransport')).frameTransport
+    return transport
 }
 
 function cacheKey(source: string, theme: MermaidTheme): string {
@@ -137,18 +113,6 @@ function applyNaturalSize(svgElement: SVGElement): void {
     svgElement.style.maxWidth = 'none'
 }
 
-function formatError(err: unknown): string {
-    if (err instanceof Error) return err.message.trim() || 'Invalid Mermaid diagram syntax'
-    if (typeof err === 'string' && err.trim()) return err.trim()
-    return 'Invalid Mermaid diagram syntax'
-}
-
-function cleanupStrayMermaidElements(id: string): void {
-    if (typeof document === 'undefined') return
-    document.getElementById(id)?.remove()
-    document.getElementById(`d${id}`)?.remove()
-}
-
 export function renderMermaidDiagram(source: string, theme: MermaidTheme): Promise<MermaidRenderResult> {
     if (typeof window === 'undefined' || typeof document === 'undefined') {
         return Promise.resolve({ ok: false, error: 'Mermaid rendering requires a browser environment' })
@@ -171,25 +135,21 @@ export function renderMermaidDiagram(source: string, theme: MermaidTheme): Promi
 
         const id = `keera-mermaid-${++renderSequence}`
         try {
-            const mermaid = await loadMermaid()
-            mermaid.initialize({
-                startOnLoad: false,
-                securityLevel: 'strict',
-                theme: theme === 'dark' ? 'dark' : 'default',
-                suppressErrorRendering: true,
-                secure: LOCKED_CONFIG_KEYS,
-                dompurifyConfig: MERMAID_LABEL_SANITIZER_CONFIG,
-            })
-            const { svg } = await mermaid.render(id, prepared.text)
-            const sanitized = sanitizeMermaidSvg(svg)
+            const render = await resolveTransport()
+            const outcome = await render({ id, text: prepared.text, theme })
+            if (!outcome.ok) {
+                const failed: MermaidRenderResult = { ok: false, error: outcome.error }
+                setCachedMermaid(trimmed, theme, failed)
+                return failed
+            }
+            const sanitized = sanitizeMermaidSvg(outcome.svg)
             const result: MermaidRenderResult = sanitized
                 ? { ok: true, svg: sanitized }
                 : { ok: false, error: 'Diagram rendered empty output' }
             setCachedMermaid(trimmed, theme, result)
             return result
         } catch (err) {
-            cleanupStrayMermaidElements(id)
-            const result: MermaidRenderResult = { ok: false, error: formatError(err) }
+            const result: MermaidRenderResult = { ok: false, error: formatMermaidError(err) }
             setCachedMermaid(trimmed, theme, result)
             return result
         }

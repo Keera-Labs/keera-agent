@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
-import { loadMermaid } from './mermaid'
+import { loadMermaid } from './mermaidInProcess'
 
 describe('mermaid real library integration', () => {
     it('dynamically loads mermaid and parses valid diagrams while rejecting invalid ones', async () => {

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { beforeAll, describe, expect, it } from 'vitest'
-import { loadMermaid, sanitizeMermaidSvg } from './mermaid'
+import { sanitizeMermaidSvg } from './mermaid'
+import { loadMermaid } from './mermaidInProcess'
 
 const wrap = (inner: string) => `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">${inner}</svg>`
 
