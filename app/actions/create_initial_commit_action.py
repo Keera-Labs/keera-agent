@@ -1,3 +1,4 @@
+import asyncio
 import os
 from pathlib import Path
 
@@ -46,6 +47,13 @@ class CommitFailed(CommandError):
         super().__init__(f"The commit failed: {output}" if output else "The commit failed.")
 
 
+_locks: dict[Path, asyncio.Lock] = {}
+
+
+def _lock_for(path: Path) -> asyncio.Lock:
+    return _locks.setdefault(path.expanduser().resolve(), asyncio.Lock())
+
+
 def _first_line(output: str) -> str:
     for line in output.splitlines():
         cleaned = "".join(c for c in line if c.isprintable()).strip()
@@ -68,6 +76,10 @@ class CreateInitialCommitAction:
         return CreateInitialCommitAction(path)
 
     async def execute(self) -> dict:
+        async with _lock_for(self.path):
+            return await self._create()
+
+    async def _create(self) -> dict:
         state = await inspect_repository(self.path)
         if state.kind == RepositoryKind.NOT_A_REPOSITORY:
             raise RepositoryNotReady(state.blocker)

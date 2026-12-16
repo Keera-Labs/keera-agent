@@ -1,3 +1,4 @@
+import asyncio
 import tempfile
 from pathlib import Path
 from unittest import mock
@@ -121,3 +122,33 @@ class TestInitialCommitFailures(TestCase, DatabaseTransaction):
 
         response.assert_status(409)
         assert "make the initial commit in your terminal" in response.json()["detail"].lower()
+
+
+class TestConcurrentInitialCommits(TestCase, DatabaseTransaction):
+    CALLS = 6
+
+    async def _race(self, repo: GitTestRepo) -> list[int]:
+        project = await ProjectFactory.new().create(path=str(repo.root))
+        url = f"/api/projects/{project.id}/git/initial-commit"
+        responses = await asyncio.gather(*(self.post(url) for _ in range(self.CALLS)))
+        return sorted(r.status_code for r in responses)
+
+    async def test_fresh_repository_gets_exactly_one_commit(self):
+        repo = GitTestRepo(self).init()
+
+        statuses = await self._race(repo)
+
+        assert statuses == [201] + [409] * (self.CALLS - 1)
+        assert repo.git("rev-list", "--count", "HEAD").strip() == "1"
+
+    async def test_orphan_branch_gets_exactly_one_commit(self):
+        repo = GitTestRepo(self).init()
+        repo.write("a.txt", "a\n")
+        repo.commit_all()
+        repo.git("checkout", "-q", "--orphan", "fresh")
+
+        statuses = await self._race(repo)
+
+        assert statuses == [201] + [409] * (self.CALLS - 1)
+        assert repo.git("rev-list", "--count", "fresh").strip() == "1"
+        assert repo.git("rev-list", "--count", "main").strip() == "1"
