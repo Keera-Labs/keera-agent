@@ -1,11 +1,6 @@
----
-name: fastapi-startkit
-description: Routing, controllers, ORM, requests, resources, and action pattern for fastapi-startkit applications.
----
+# Routing, Controllers & Requests
 
-# Fastapi's Routing
-
-### Fastapi Startkit's Router
+## Router
 ```python
 # routes/web.py
 from fastapi_startkit.fastapi import Router
@@ -23,7 +18,7 @@ router.patch("/users/{user_id}", users_controller.update)
 router.delete("/users/{user_id}", users_controller.destroy)
 ```
 
-### Resourceful controllers
+## Resourceful controllers
 
 Prefer `router.resource()` to register the seven standard CRUD routes in one
 call. It maps to a **resourceful controller** with these methods:

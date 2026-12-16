@@ -11,7 +11,7 @@ Vue 3 `<script setup lang="ts">` SFCs, TypeScript, Inertia.js via `@inertiajs/vu
 
 - `resources/js/app.ts` resolves every page from `resources/js/pages/<Name>.vue` and wraps it in `layouts/AppLayout.vue` (plus `layouts/ProjectLayout.vue` when the page has a `project` prop). `AppLayout` never unmounts across navigations.
 - Navigate with the Inertia router (`router.visit(url)`), never full page loads.
-- Page props come from the server's `Inertia.render("Name", props)`; do not refetch them. For server-driven page details see `.ai/fastapi-startkit/inertia/SKILL.md`.
+- Page props come from the server's `Inertia.render("Name", props)`; do not refetch them. For server-driven page details see `.ai/skills/fastapi-startkit/inertia.md`.
 
 ## Components
 

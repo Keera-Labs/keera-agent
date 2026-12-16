@@ -1,8 +1,3 @@
----
-name: database
-description: Async ORM for fastapi-startkit — models, relationships, migrations, seeders, and the query builder.
----
-
 # Database & ORM
 
 fastapi-startkit ships an async-first Masonite ORM built on SQLAlchemy. Every

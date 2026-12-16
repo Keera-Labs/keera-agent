@@ -21,16 +21,17 @@ This file provides guidance to AI coding agents working in this repository.
    How: explain in bullet points how this feature/fix was implemented.
    ```
 
-3. When adding or changing exception handling, `try/except` logic, or error reporting, use the exception-handling skill at `.ai/skills/exception-handling/SKILL.md`.
+3. When adding or changing exception handling, `try/except` logic, or error reporting, use `.ai/skills/exception-handling/SKILL.md` alongside `.ai/skills/architecture/002-exception-handling.md`.
 
-4. When adding or changing JSON responses, response schemas, or HTTP status codes, use the api-response-standard skill at `.ai/skills/api-response-standard/SKILL.md`.
+4. When adding or changing JSON responses, response schemas, or HTTP status codes, use `.ai/skills/api-response-standard/SKILL.md`.
 
-5. For routes and controllers, use `.ai/skills/fastapi-startkit/fastapi/SKILL.md`.
+5. For routes and controllers, use `.ai/skills/fastapi-startkit/fastapi/SKILL.md` and `.ai/skills/fastapi-startkit/routing-and-controllers.md`.
 
-6. When starting a feature or task, consult `.ai/skills/architecture/SKILL.md` for HTTP layers, business logic, and boundaries.
-7. For the ORM, migrations and query builder, use `.ai/fastapi-startkit/database/SKILL.md`; for Inertia pages, use `.ai/fastapi-startkit/inertia/SKILL.md`; for Vue components, state and queries under `resources/js`, use `.ai/skills/frontend/SKILL.md`.
+6. When starting a feature or task, consult `.ai/skills/architecture/SKILL.md` and `.ai/skills/architecture/index.md` for HTTP layers, business logic, and boundaries.
 
-Agent skills live in `.ai/` (`.ai/skills/` and `.ai/fastapi-startkit/`) so every provider reads the same files; do not add provider-specific copies such as `.claude/skills/`.
+7. For the ORM, migrations and query builder, use `.ai/skills/fastapi-startkit/database.md`; for Inertia pages, use `.ai/skills/fastapi-startkit/inertia.md`; for framework conventions and testing, use `.ai/skills/fastapi-startkit/conventions.md` and `.ai/skills/fastapi-startkit/testing.md`; for git workflow and code review, use `.ai/skills/core/git-and-commits.md` and `.ai/skills/core/code-review.md`; for Vue components, state and queries under `resources/js`, use `.ai/skills/frontend/SKILL.md`.
+
+Agent skills and guidelines live in `.ai/skills/` (installed packs from `fastapi-startkit/fastapi-startkit-guidelines` are tracked in `.ai/skills/.manifest.json` and indexed in the `<fastapi-startkit-guidelines>` block below) so every provider reads the same files; do not add provider-specific copies such as `.claude/skills/`. When rules overlap, apply precedence: project `AGENTS.md` and project-specific `SKILL.md` files first, then `.ai/skills/architecture/`, then `.ai/skills/fastapi-startkit/`.
 
 ## Commands
 
@@ -160,3 +161,24 @@ Tests are async unittest and hit a real DB (no mocks).
 ```bash
 uv run python artisan db:migrate --env=testing
 ```
+
+<fastapi-startkit-guidelines>
+## Engineering Guidelines
+
+Follow the installed guideline files below:
+
+- `.ai/skills/architecture/001-architecture.md`
+- `.ai/skills/architecture/002-exception-handling.md`
+- `.ai/skills/architecture/003-comments.md`
+- `.ai/skills/architecture/SKILL.md`
+- `.ai/skills/architecture/index.md`
+- `.ai/skills/core/code-review.md`
+- `.ai/skills/core/git-and-commits.md`
+- `.ai/skills/fastapi-startkit/ai.md`
+- `.ai/skills/fastapi-startkit/conventions.md`
+- `.ai/skills/fastapi-startkit/database.md`
+- `.ai/skills/fastapi-startkit/fastapi/SKILL.md`
+- `.ai/skills/fastapi-startkit/inertia.md`
+- `.ai/skills/fastapi-startkit/routing-and-controllers.md`
+- `.ai/skills/fastapi-startkit/testing.md`
+</fastapi-startkit-guidelines>
