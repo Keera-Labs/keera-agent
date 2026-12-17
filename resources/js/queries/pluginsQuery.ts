@@ -2,6 +2,7 @@ import { useHttp } from '@inertiajs/vue3'
 import { useMutation, useQuery, useQueryCache } from '@pinia/colada'
 import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 import { SETTINGS_SUMMARY_QUERY_KEY } from '@/queries/settingsSummaryQuery'
+import { toHttpError as extractHttpError } from '@/utils/httpError'
 
 export const GLOBAL_PLUGINS_QUERY_KEY = ['plugins'] as const
 export const PROJECT_PLUGINS_QUERY_KEY = ['project-plugins'] as const
@@ -66,21 +67,6 @@ interface ProjectPluginResponse {
 export interface ProjectPluginPatchPayload {
     enabled?: boolean | null
     config?: Record<string, PluginConfigValue>
-}
-
-function extractHttpError(errors: unknown, fallback: string): Error {
-    if (errors && typeof errors === 'object') {
-        const record = errors as Record<string, unknown>
-        if (typeof record.error === 'string' && record.error) {
-            return new Error(record.error)
-        }
-        for (const value of Object.values(record)) {
-            if (typeof value === 'string' && value) {
-                return new Error(value)
-            }
-        }
-    }
-    return new Error(fallback)
 }
 
 export function useGlobalPlugins() {

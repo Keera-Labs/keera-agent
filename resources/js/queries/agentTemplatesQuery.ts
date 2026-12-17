@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryCache } from '@pinia/colada'
 import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 import { SETTINGS_SUMMARY_QUERY_KEY } from '@/queries/settingsSummaryQuery'
 import type { AgentFlags, AgentTemplate, TemplateComplexity } from '@/types/agent'
+import { extractHttpError as extractErrorMessage } from '@/utils/httpError'
 
 export const AGENT_TEMPLATES_QUERY_KEY = ['agent-templates']
 
@@ -184,14 +185,4 @@ export function useScopedAgentTemplates(projectId: MaybeRefOrGetter<number | nul
         resetAllOverrides,
         syncDefaults,
     }
-}
-
-function extractErrorMessage(errors: unknown, fallback: string): string {
-    if (errors && typeof errors === 'object') {
-        const record = errors as Record<string, unknown>
-        if (typeof record.error === 'string' && record.error) return record.error
-        const first = Object.values(record).find(v => typeof v === 'string' && v.length > 0)
-        if (typeof first === 'string') return first
-    }
-    return fallback
 }

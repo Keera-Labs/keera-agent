@@ -2,6 +2,7 @@ import { useHttp } from '@inertiajs/vue3'
 import { useMutation, useQuery, useQueryCache } from '@pinia/colada'
 import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 import { SETTINGS_SUMMARY_QUERY_KEY } from '@/queries/settingsSummaryQuery'
+import { toHttpError as extractHttpError } from '@/utils/httpError'
 
 export type McpTransport = 'stdio' | 'http'
 export type McpProvider = 'claude' | 'codex' | 'gemini'
@@ -122,11 +123,6 @@ export function isMcpServerConfigured(server: Pick<McpServer, 'transport' | 'com
         return Boolean(server.url && server.url.trim().length > 0)
     }
     return Boolean(server.command && server.command.trim().length > 0)
-}
-
-function extractHttpError(errors: Record<string, string>, fallback: string): Error {
-    const first = Object.values(errors).find(Boolean)
-    return new Error(first || fallback)
 }
 
 export function useGlobalMcpServers() {
