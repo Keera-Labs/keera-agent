@@ -1,5 +1,8 @@
 import { useHttp } from '@inertiajs/vue3'
 import { useMutation, useQuery, useQueryCache } from '@pinia/colada'
+import { extractServerError } from '@/utils/httpError'
+
+export { extractServerError }
 import { computed } from 'vue'
 
 export const TERMINAL_SETTINGS_URL = '/api/settings/terminal'
@@ -99,54 +102,6 @@ export function normalizeTerminalSettings(payload: TerminalSettingsResponse): Te
             (attr.external_terminal as ExternalTerminalOption) ?? DEFAULT_TERMINAL_SETTINGS.external_terminal,
         env,
     }
-}
-
-function firstErrorValue(errors: unknown): string | null {
-    if (!errors || typeof errors !== 'object') return null
-    for (const value of Object.values(errors as Record<string, unknown>)) {
-        if (typeof value === 'string' && value.trim()) return value.trim()
-        if (Array.isArray(value)) {
-            const first = value.find(item => typeof item === 'string' && item.trim())
-            if (typeof first === 'string') return first.trim()
-        }
-    }
-    return null
-}
-
-function extractFromRecord(record: Record<string, unknown>): string | null {
-    if (typeof record.error === 'string' && record.error.trim()) return record.error.trim()
-    const nestedError = firstErrorValue(record.errors)
-    if (nestedError) return nestedError
-    if (typeof record.detail === 'string' && record.detail.trim()) return record.detail.trim()
-    if (Array.isArray(record.detail)) {
-        for (const item of record.detail) {
-            if (item && typeof item === 'object') {
-                const msg = (item as Record<string, unknown>).msg
-                if (typeof msg === 'string' && msg.trim()) return msg.trim()
-            }
-        }
-    }
-    return firstErrorValue(record)
-}
-
-export function extractServerError(err: unknown): string | null {
-    if (!err || typeof err !== 'object') return null
-    const record = err as Record<string, unknown>
-    const response = record.response as Record<string, unknown> | undefined
-    const rawData = response?.data
-    if (typeof rawData === 'string') {
-        try {
-            const parsed = JSON.parse(rawData) as Record<string, unknown>
-            const extracted = extractFromRecord(parsed)
-            if (extracted) return extracted
-        } catch {
-            return null
-        }
-    } else if (rawData && typeof rawData === 'object') {
-        const extracted = extractFromRecord(rawData as Record<string, unknown>)
-        if (extracted) return extracted
-    }
-    return extractFromRecord(record)
 }
 
 export function useTerminalSettings() {

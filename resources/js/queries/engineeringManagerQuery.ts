@@ -1,5 +1,6 @@
 import { useHttp } from '@inertiajs/vue3'
 import { useMutation, useQuery, useQueryCache } from '@pinia/colada'
+import { extractServerError } from '@/utils/httpError'
 import { computed } from 'vue'
 import { useRefetchInterval } from '@/composables/useRefetchInterval'
 import { sidebarSocketConnected } from '@/composables/sidebarSocketStatus'
@@ -64,26 +65,6 @@ export function normalizeEngineeringManager(payload: EngineeringManagerResponse)
         is_live: Boolean(attr.is_live ?? false),
         updated_at: (attr.updated_at as string | null) ?? null,
     }
-}
-
-function extractServerError(err: unknown): string | null {
-    if (!err || typeof err !== 'object') return null
-    const record = err as Record<string, unknown>
-    if (typeof record.error === 'string' && record.error.trim()) return record.error
-    const response = record.response as Record<string, unknown> | undefined
-    const rawData = response?.data
-    if (typeof rawData === 'string') {
-        try {
-            const parsed = JSON.parse(rawData) as Record<string, unknown>
-            if (typeof parsed?.error === 'string' && parsed.error.trim()) return parsed.error
-        } catch {
-            return null
-        }
-    } else if (rawData && typeof rawData === 'object') {
-        const dataRecord = rawData as Record<string, unknown>
-        if (typeof dataRecord.error === 'string' && dataRecord.error.trim()) return dataRecord.error
-    }
-    return null
 }
 
 export function useEngineeringManager() {
