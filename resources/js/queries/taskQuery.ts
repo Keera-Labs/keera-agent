@@ -1,6 +1,8 @@
+import { useHttp } from '@inertiajs/vue3'
 import { useMutation, useQuery, useQueryCache } from '@pinia/colada'
 import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 import type { Task } from '@/types/type'
+import { failWith, throwValidationError } from '@/utils/http'
 
 // JSON:API documents produced by TaskResource (app/resources/task_resource.py).
 export type TaskResourceObject = { type: 'tasks'; id: string; attributes: Task }
@@ -34,21 +36,15 @@ export function parseTaskPage(document: TaskCollectionDocument): TaskPage {
 
 export const TASKS_QUERY_KEY = 'tasks'
 
-async function fetchTasks(projectId: number): Promise<TaskPage> {
-    const res = await fetch(`/api/projects/${projectId}/tasks`)
-    if (!res.ok) throw new Error('Failed to fetch tasks')
-    return parseTaskPage(await res.json())
+function fetchTasks(projectId: number): Promise<TaskPage> {
+    return useHttp<Record<string, never>, TaskCollectionDocument>()
+        .get(`/api/projects/${projectId}/tasks`)
+        .then(parseTaskPage, failWith('Failed to fetch tasks'))
 }
 
-async function sendTask(url: string, method: 'POST' | 'PATCH', body: object): Promise<Task> {
-    const res = await fetch(url, {
-        method,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-    })
-    if (!res.ok) throw new Error(`Failed to ${method === 'POST' ? 'create' : 'update'} task`)
-    const document: TaskDocument = await res.json()
-    return parseTask(document.data)
+function sendTask(url: string, method: 'post' | 'patch', body: object): Promise<Task> {
+    return useHttp<object, TaskDocument>(body)[method](url, { onError: throwValidationError })
+        .then(document => parseTask(document.data), failWith(`Failed to ${method === 'post' ? 'create' : 'update'} task`))
 }
 
 export function useTasks(projectIdSource: MaybeRefOrGetter<number | null>) {
@@ -67,20 +63,21 @@ export function useTasks(projectIdSource: MaybeRefOrGetter<number | null>) {
 
     const create = useMutation({
         mutation: (data: { title: string; body: string; assignees: string[] }) =>
-            sendTask(`/api/projects/${projectId()}/tasks`, 'POST', data),
+            sendTask(`/api/projects/${projectId()}/tasks`, 'post', data),
         onSuccess: invalidate,
     })
 
     const updateStatus = useMutation({
         mutation: ({ taskId, status }: { taskId: number; status: Task['status'] }) =>
-            sendTask(`/api/tasks/${taskId}`, 'PATCH', { status }),
+            sendTask(`/api/tasks/${taskId}`, 'patch', { status }),
         onSuccess: invalidate,
     })
 
     const remove = useMutation({
         mutation: async (taskId: number) => {
-            const res = await fetch(`/api/tasks/${taskId}`, { method: 'DELETE' })
-            if (!res.ok) throw new Error('Failed to delete task')
+            await useHttp()
+                .delete(`/api/tasks/${taskId}`, { onError: throwValidationError })
+                .catch(failWith('Failed to delete task'))
             return taskId
         },
         onSuccess: invalidate,

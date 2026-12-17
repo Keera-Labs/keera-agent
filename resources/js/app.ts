@@ -3,16 +3,19 @@ import '../icons/keera-icon.svg'
 import '../icons/keera-icon-32.png'
 import '../icons/keera-icon-64.png'
 import '../icons/keera-apple-touch-icon-180.png'
-import { createInertiaApp } from '@inertiajs/vue3'
+import { createInertiaApp, http } from '@inertiajs/vue3'
 import { PiniaColada } from '@pinia/colada'
 import { createPinia } from 'pinia'
 import { createApp, h, type DefineComponent } from 'vue'
 import AppLayout from './layouts/AppLayout.vue'
 import ProjectLayout from './layouts/ProjectLayout.vue'
+import { withValidationErrorBodies } from './utils/http'
 import { applyUiFontSize, readCachedUiFontSize } from './utils/uiFontSize'
 
 // Before mounting, so the first paint already uses the saved UI font size.
 applyUiFontSize(readCachedUiFontSize())
+
+http.setClient(withValidationErrorBodies(http.getClient()))
 
 const appName = import.meta.env.VITE_APP_NAME || 'Keera Agent'
 

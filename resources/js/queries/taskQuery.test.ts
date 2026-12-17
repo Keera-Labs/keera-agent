@@ -5,6 +5,7 @@ import { createPinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, ref } from 'vue'
 import { parseTaskPage, useTasks, type TaskCollectionDocument } from './taskQuery'
+import { mockHttp } from '@/utils/mockHttp'
 
 // Shapes captured from the real API (TaskResource over a LengthAwarePaginator).
 function resource(id: number, overrides: Record<string, unknown> = {}) {
@@ -87,7 +88,7 @@ function mountUseTasks(projectId: number | null = 1) {
 
 beforeEach(() => {
     fetchMock.mockReset()
-    vi.stubGlobal('fetch', fetchMock)
+    mockHttp(fetchMock)
 })
 
 afterEach(() => {
@@ -114,7 +115,7 @@ describe('useTasks', () => {
         const { api } = mountUseTasks()
         await flushPromises()
 
-        expect(fetchMock).toHaveBeenCalledWith('/api/projects/1/tasks')
+        expect(fetchMock).toHaveBeenCalledWith('/api/projects/1/tasks', expect.objectContaining({ method: 'GET' }))
         expect(api.tasks.value).toEqual([])
         expect(api.total.value).toBe(0)
         expect(api.hasMore.value).toBe(false)
@@ -150,7 +151,7 @@ describe('useTasks', () => {
         await flushPromises()
 
         expect(fetchMock).toHaveBeenNthCalledWith(2, '/api/projects/1/tasks', expect.objectContaining({ method: 'POST' }))
-        expect(fetchMock).toHaveBeenLastCalledWith('/api/projects/1/tasks')
+        expect(fetchMock).toHaveBeenLastCalledWith('/api/projects/1/tasks', expect.objectContaining({ method: 'GET' }))
         expect(api.tasks.value.map(t => t.id)).toEqual([18])
         expect(api.total.value).toBe(1)
     })
