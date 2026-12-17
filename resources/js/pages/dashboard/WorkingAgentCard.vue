@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { color } from '@/tokens'
-import { avatarColor, FolderIcon } from './helpers'
+import Icon from '@/components/ui/Icon.vue'
+import { avatarColor } from './helpers'
 import type { DashboardWorkingAgent } from './types'
 
 defineProps<{ agent: DashboardWorkingAgent }>()
@@ -26,7 +27,7 @@ defineProps<{ agent: DashboardWorkingAgent }>()
             {{ agent.description }}
         </div>
         <div class="flex items-center gap-1.5 text-zinc-400 text-ui-11 font-mono">
-            <FolderIcon :size="11" :fill="color.textFaint" />
+            <Icon name="folder" :size="11" :color="color.textFaint" class="shrink-0" />
             <span class="truncate">{{ agent.project }}</span>
             <span>·</span>
             <span>{{ agent.elapsed }}</span>

@@ -78,3 +78,16 @@ class Agent(Model):
                     self.id, Config.get("fastapi.app_url"), command
                 )
         return provider.build_command(command)
+
+    @staticmethod
+    def identity_suffix_for(agent_id: int) -> str:
+        return (
+            f"\n\n## Your identity\nYour agent ID is {agent_id}. "
+            f"When other agents ask you to report back, always use this ID as `sender_agent_id` in send_message_to_agent calls."
+        )
+
+    def identity_suffix(self) -> str:
+        return self.identity_suffix_for(self.id)
+
+    def to_command_with_identity(self) -> str:
+        return self.to_command(system_prompt_suffix=self.identity_suffix())

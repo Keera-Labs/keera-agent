@@ -71,9 +71,6 @@ vi.mock('@inertiajs/vue3', () => ({
 
 const stubs = {
     AiModelsSection: { template: '<div data-testid="stub-providers" />' },
-    ProvidersTab: { template: '<div data-testid="stub-providers" />' },
-    TemplatesTab: { template: '<div data-testid="stub-templates" />' },
-    DefaultPermissionsTab: { template: '<div data-testid="stub-permissions" />' },
     PluginsTab: { template: '<div data-testid="stub-plugins" />' },
 }
 

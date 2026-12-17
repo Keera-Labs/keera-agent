@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useGlobalPlugins, type GlobalPluginItem } from '@/queries/pluginsQuery'
+import { tileLetter } from '@/utils/color'
 
 const { plugins, isLoading, togglePlugin, registerPlugin, uninstallPlugin } = useGlobalPlugins()
 
@@ -12,10 +13,6 @@ const adding = ref(false)
 
 const builtinPlugins = computed(() => plugins.value.filter(p => p.source !== 'custom'))
 const customPlugins = computed(() => plugins.value.filter(p => p.source === 'custom'))
-
-function tileLetter(name: string): string {
-    return (name.trim()[0] ?? 'P').toUpperCase()
-}
 
 async function toggle(plugin: GlobalPluginItem) {
     if (pending.value[plugin.slug]) return

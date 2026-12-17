@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryCache } from '@pinia/colada'
 import { toValue, type MaybeRefOrGetter } from 'vue'
+import { extractValidationMessage } from '@/utils/httpError'
 
 type WorktreeFilesDocument = { data: { paths: string[] } }
 
@@ -7,11 +8,8 @@ export const worktreeFilesKey = (projectId: number) => ['worktree-files', projec
 
 const url = (projectId: number) => `/api/projects/${projectId}/worktree-files`
 
-type ValidationErrorDocument = { errors?: Record<string, string[]> }
-
 function validationMessage(body: unknown): string | undefined {
-    const errors = (body as ValidationErrorDocument | null)?.errors ?? {}
-    return Object.values(errors).flat()[0]?.replace(/^Value error, /, '')
+    return extractValidationMessage(body) ?? undefined
 }
 
 export async function fetchWorktreeFiles(projectId: number): Promise<string[]> {

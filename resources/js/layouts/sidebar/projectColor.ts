@@ -1,3 +1,5 @@
+import { contrastForeground, HEX_COLOR_PATTERN, parseHexRgb } from '@/utils/color'
+
 export interface ProjectColor {
     name: string
     tint: string
@@ -16,21 +18,12 @@ export const PROJECT_COLORS: readonly ProjectColor[] = [
     { name: 'teal', tint: 'bg-teal-50', tile: 'bg-teal-700', tileText: 'text-white' },
 ]
 
-const HEX_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/
-
-function parseHexRgb(hex: string): [number, number, number] {
-    const rgb = Number.parseInt(hex.slice(1), 16)
-    return [(rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255]
-}
-
 function customTileForeground(hex: string): string {
-    const [r, g, b] = parseHexRgb(hex)
-    const luminance = 0.299 * r + 0.587 * g + 0.114 * b
-    return luminance > 160 ? '#2A1F00' : '#FFFFFF'
+    return contrastForeground(hex)
 }
 
 function customTintBackground(hex: string): string {
-    const [r, g, b] = parseHexRgb(hex)
+    const [r, g, b] = parseHexRgb(hex) ?? [0, 0, 0]
     const mix = (channel: number) => Math.round(channel * 0.1 + 255 * 0.9)
     return `rgb(${mix(r)}, ${mix(g)}, ${mix(b)})`
 }

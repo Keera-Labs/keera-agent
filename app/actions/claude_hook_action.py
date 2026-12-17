@@ -1,4 +1,3 @@
-import json
 import os
 from urllib.parse import urlparse, urlunparse
 
@@ -6,7 +5,7 @@ from fastapi_startkit import Config
 
 from app.services.claude_config_dir import claude_env
 from app.services.relay_identity import AGENT_TOKEN_ENV
-from app.utils.json_utils import atomic_write_json
+from app.utils.json_utils import atomic_write_json, read_json_dict
 from app.utils.process_env import user_env
 
 # URL paths that identify keera-managed Claude hooks.
@@ -101,15 +100,7 @@ class ClaudeHookAction:
 
     @staticmethod
     def _load(settings_path: str) -> dict:
-        if os.path.exists(settings_path):
-            try:
-                with open(settings_path) as f:
-                    data = json.load(f)
-            except (json.JSONDecodeError, OSError):
-                data = {}
-            if isinstance(data, dict):
-                return data
-        return {}
+        return read_json_dict(settings_path)
 
     @staticmethod
     def _managed_hooks() -> list[tuple[str, str, str | None, bool]]:

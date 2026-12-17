@@ -2,6 +2,7 @@ import { usePage } from "@inertiajs/vue3"
 import { useMutation, useQuery, useQueryCache } from "@pinia/colada"
 import { computed } from "vue"
 import type { Workspace } from "@/types/type"
+import { extractValidationMessage } from "@/utils/httpError"
 
 export const WORKSPACES_QUERY_KEY = ["workspaces"]
 
@@ -14,12 +15,8 @@ export function fromWorkspacesDocument(doc: WorkspacesDocument): Workspace[] {
     return doc.data.map(({ id, attributes }) => ({ id: Number(id), ...attributes }))
 }
 
-/** The first message from the app's 422 body: `{ errors: { field: [message] } }`. */
 export function validationMessage(body: unknown): string | null {
-    const errors = (body as { errors?: Record<string, unknown> } | null)?.errors
-    const messages = errors ? Object.values(errors)[0] : null
-    const msg = Array.isArray(messages) ? messages[0] : null
-    return typeof msg === "string" ? msg.replace(/^Value error, /, "") : null
+    return extractValidationMessage(body)
 }
 
 async function fetchWorkspaces(): Promise<Workspace[]> {

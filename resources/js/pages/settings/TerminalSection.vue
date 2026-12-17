@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { useSettingsForm } from '@/composables/useSettingsForm'
 import {
     DEFAULT_TERMINAL_SETTINGS,
     type DefaultShellOption,
@@ -8,10 +9,7 @@ import {
     type TerminalSettings,
     useTerminalSettings,
 } from '@/queries/terminalSettingsQuery'
-import {
-    type SettingsFormSaveState,
-    useSettingsFormStore,
-} from '@/stores/settingsFormStore'
+import type { SettingsFormSaveState } from '@/stores/settingsFormStore'
 import type { Project } from '@/types/type'
 import type { SettingsSectionDefinition } from './registry'
 
@@ -38,7 +36,6 @@ const EXTERNAL_TERMINALS: { key: ExternalTerminalOption; label: string }[] = [
 const BUILTIN_SHELL_IDS = new Set<string>(['zsh', 'bash', 'fish'])
 
 const { settings, isLoading, update } = useTerminalSettings()
-const formStore = useSettingsFormStore()
 
 function cloneSettings(source: TerminalSettings): TerminalSettings {
     return {
@@ -289,21 +286,13 @@ function discardChanges() {
     hydrateFromServer(serverSnapshot.value)
 }
 
-let unregister: (() => void) | null = null
-
-onMounted(() => {
-    unregister = formStore.register({
-        id: 'terminal',
-        dirty: () => isDirty.value,
-        saveState: () => saveState.value,
-        error: () => errorMessage.value,
-        save: saveChanges,
-        discard: discardChanges,
-    })
-})
-
-onBeforeUnmount(() => {
-    unregister?.()
+useSettingsForm({
+    id: 'terminal',
+    dirty: () => isDirty.value,
+    saveState: () => saveState.value,
+    error: () => errorMessage.value,
+    save: saveChanges,
+    discard: discardChanges,
 })
 </script>
 

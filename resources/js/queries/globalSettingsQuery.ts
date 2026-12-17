@@ -1,6 +1,7 @@
 import { router, useHttp } from '@inertiajs/vue3'
 import { useMutation, useQuery, useQueryCache } from '@pinia/colada'
 import type { ComplexityModels, ComplexityThinkingLevels, GlobalSettings, ProviderDistribution } from '@/types/provider'
+import { extractHttpError } from '@/utils/httpError'
 
 export const GLOBAL_SETTINGS_URL = '/api/global-settings'
 export const GLOBAL_SETTINGS_QUERY_KEY = ['settings', 'global']
@@ -18,22 +19,6 @@ export interface GlobalSettingsUpdatePayload {
     claude_separate_config_per_agent?: boolean
     complexity_models?: Record<string, ComplexityModels>
     complexity_thinking_levels?: Record<string, ComplexityThinkingLevels>
-}
-
-function extractHttpError(err: unknown, fallback: string): string {
-    if (err instanceof Error && err.message) return err.message
-    if (!err || typeof err !== 'object') return fallback
-    const record = err as Record<string, unknown>
-    if (typeof record.error === 'string' && record.error.trim()) return record.error
-    const response = record.response as Record<string, unknown> | undefined
-    const data = response?.data as Record<string, unknown> | undefined
-    if (typeof data?.error === 'string' && data.error.trim()) return data.error
-    if (record.errors && typeof record.errors === 'object') {
-        const values = Object.values(record.errors as Record<string, unknown>)
-        const first = values.find(v => typeof v === 'string' && v.trim())
-        if (typeof first === 'string') return first
-    }
-    return fallback
 }
 
 export function useGlobalSettings() {

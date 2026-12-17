@@ -2,6 +2,7 @@ import { useHttp } from '@inertiajs/vue3'
 import { useQuery, useQueryCache } from '@pinia/colada'
 import { computed, type MaybeRefOrGetter, toValue } from 'vue'
 import { SETTINGS_SUMMARY_QUERY_KEY } from '@/queries/settingsSummaryQuery'
+import { extractServerError } from '@/utils/httpError'
 
 export const WORKFLOWS_URL = '/api/workflows'
 export const WORKFLOWS_QUERY_KEY = ['workflows'] as const
@@ -177,24 +178,28 @@ export function useProjectTaskRules(projectId: MaybeRefOrGetter<number | null>) 
     }
 }
 
-function extractServerError(err: unknown): string | null {
-    if (!err || typeof err !== 'object') return null
-    const record = err as Record<string, unknown>
-    if (typeof record.error === 'string' && record.error.trim()) return record.error
-    const response = record.response as Record<string, unknown> | undefined
-    const rawData = response?.data
-    if (typeof rawData === 'string') {
-        try {
-            const parsed = JSON.parse(rawData) as Record<string, unknown>
-            if (typeof parsed?.error === 'string' && parsed.error.trim()) return parsed.error
-        } catch {
-            return null
-        }
-    } else if (rawData && typeof rawData === 'object') {
-        const dataRecord = rawData as Record<string, unknown>
-        if (typeof dataRecord.error === 'string' && dataRecord.error.trim()) return dataRecord.error
-    }
-    return null
+export function cloneWorkflowSteps(steps: WorkflowStep[]): WorkflowStep[] {
+    return steps.map(step => ({
+        id: step.id,
+        name: step.name,
+        role: step.role,
+        pass_condition: step.pass_condition,
+        fail_action: step.fail_action ?? null,
+    }))
+}
+
+export function formatWorkflowSummary(steps: WorkflowStep[]): string {
+    return steps.map(step => step.name).join(' → ')
+}
+
+export function insertWorkflowStep(
+    steps: WorkflowStep[],
+    step: WorkflowStep,
+): { steps: WorkflowStep[]; insertedAt: number } {
+    const next = [...steps]
+    const insertedAt = next.length > 0 && next[next.length - 1].role === 'You' ? next.length - 1 : next.length
+    next.splice(insertedAt, 0, step)
+    return { steps: next, insertedAt }
 }
 
 async function runWorkflowMutation<T>(

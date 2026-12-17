@@ -1,18 +1,19 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { useSettingsForm } from '@/composables/useSettingsForm'
 import {
     useProjectPlugins,
     type PluginConfigField,
     type ProjectPluginItem,
 } from '@/queries/pluginsQuery'
-import { useSettingsFormStore, type SettingsFormSaveState } from '@/stores/settingsFormStore'
+import type { SettingsFormSaveState } from '@/stores/settingsFormStore'
 import type { Project } from '@/types/type'
+import { tileLetter } from '@/utils/color'
 
 const props = defineProps<{
     project: Project | null
 }>()
 
-const formStore = useSettingsFormStore()
 const { plugins, isLoading, updatePlugin, resetPlugin } = useProjectPlugins(
     () => props.project?.id ?? null,
 )
@@ -83,10 +84,6 @@ function hasConfigValues(plugin: ProjectPluginItem): boolean {
 
 function isCustom(plugin: ProjectPluginItem): boolean {
     return plugin.enabled !== null || hasConfigValues(plugin) || isPluginConfigDirty(plugin)
-}
-
-function tileLetter(name: string): string {
-    return (name.trim()[0] ?? 'P').toUpperCase()
 }
 
 function fieldValue(plugin: ProjectPluginItem, field: PluginConfigField): string | boolean {
@@ -165,21 +162,13 @@ function discardChanges() {
     syncDraftsFromServer()
 }
 
-let unregister: (() => void) | null = null
-
-onMounted(() => {
-    unregister = formStore.register({
-        id: 'project-plugins',
-        dirty: () => isDirty.value,
-        saveState: () => saveState.value,
-        error: () => error.value,
-        save: saveChanges,
-        discard: discardChanges,
-    })
-})
-
-onBeforeUnmount(() => {
-    unregister?.()
+useSettingsForm({
+    id: 'project-plugins',
+    dirty: () => isDirty.value,
+    saveState: () => saveState.value,
+    error: () => error.value,
+    save: saveChanges,
+    discard: discardChanges,
 })
 </script>
 

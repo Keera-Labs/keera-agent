@@ -1,8 +1,13 @@
 import json
+from typing import TypeVar
+
+from pydantic import BaseModel, ValidationError
 
 from app.ai import providers
 from app.constant.complexity import TaskComplexity
 from app.models.GlobalSettings import GlobalSettings
+
+SettingsModel = TypeVar("SettingsModel", bound=BaseModel)
 
 DEFAULT_SETTINGS: dict = {
     "max_agents_per_project": 10,
@@ -182,6 +187,18 @@ async def read_global_settings() -> dict:
         saved_thinking_levels
     )
     return result
+
+
+async def read_typed_global_setting(
+    key: str, model: type[SettingsModel]
+) -> SettingsModel | None:
+    row = await GlobalSettings.where("key", key).first()
+    if not row:
+        return None
+    try:
+        return model.model_validate(json.loads(row.value))
+    except (TypeError, ValueError, ValidationError):
+        return None
 
 
 async def write_global_setting(key: str, value) -> None:
