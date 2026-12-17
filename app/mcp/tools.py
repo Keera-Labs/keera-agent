@@ -1396,7 +1396,8 @@ class UpdateCommandTool(Tool):
     def schema(self):
         return UpdateCommandInput
 
-    async def handle(self, arguments: dict) -> Response:
+    async def handle(self, arguments: UpdateCommandInput) -> Response:
+        arguments = arguments.model_dump()
         project = await _project_by_path(arguments["project_path"])
         if not project:
             return Response.text(

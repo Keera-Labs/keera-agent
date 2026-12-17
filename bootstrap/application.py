@@ -15,6 +15,7 @@ from fastapi_startkit.vite import ViteProvider
 
 from app.providers.app_provider import AppProvider
 from app.providers.plugin_provider import PluginProvider
+from app.providers.telescope_guard_provider import TELESCOPE_PROVIDER, TelescopeGuardProvider
 from app.providers.terminal_provider import TerminalProvider
 from config.database import DatabaseConfig
 from config.fastapi import FastAPIConfig
@@ -28,6 +29,8 @@ app = Application[AppConfig](
         (LogProvider, LoggingConfig),
         (DatabaseProvider, DatabaseConfig),
         (FastAPIProvider, FastAPIConfig),
+        TELESCOPE_PROVIDER,
+        TelescopeGuardProvider,
         McpProvider,
         AISkillProvider,
         (StorageProvider, StorageConfig),
