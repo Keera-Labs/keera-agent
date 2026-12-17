@@ -14,7 +14,7 @@ function firstString(value: unknown): string | null {
     return null
 }
 
-function extractFromRecord(record: Record<string, unknown>): string | null {
+function extractFromRecord(record: Record<string, unknown>, includeFieldValues: boolean): string | null {
     if (typeof record.error === 'string' && record.error.trim()) return record.error.trim()
     if (record.errors && typeof record.errors === 'object' && !Array.isArray(record.errors)) {
         for (const value of Object.values(record.errors as Record<string, unknown>)) {
@@ -24,9 +24,11 @@ function extractFromRecord(record: Record<string, unknown>): string | null {
     }
     const detail = firstString(record.detail)
     if (detail) return detail
-    for (const value of Object.values(record)) {
-        const msg = firstString(value)
-        if (msg) return msg
+    if (includeFieldValues) {
+        for (const value of Object.values(record)) {
+            const msg = firstString(value)
+            if (msg) return msg
+        }
     }
     return null
 }
@@ -50,16 +52,17 @@ export function extractServerError(err: unknown): string | null {
         if (typeof data === 'string') {
             const parsed = parseJsonRecord(data)
             if (parsed) {
-                const msg = extractFromRecord(parsed)
+                const msg = extractFromRecord(parsed, true)
                 if (msg) return msg
             }
         } else if (data && typeof data === 'object' && !Array.isArray(data)) {
-            const msg = extractFromRecord(data as Record<string, unknown>)
+            const msg = extractFromRecord(data as Record<string, unknown>, true)
             if (msg) return msg
         }
     }
 
-    return extractFromRecord(obj)
+    const allowFieldScan = !(err instanceof Error) && !('response' in obj)
+    return extractFromRecord(obj, allowFieldScan)
 }
 
 export function extractHttpError(err: unknown, fallback: string): string {
