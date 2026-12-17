@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { useSettingsForm } from '@/composables/useSettingsForm'
 import {
     ALL_KEYBINDING_ACTIONS,
     canonicalizeOverrides,
@@ -12,7 +13,7 @@ import {
 import type { SettingsScope, SettingsSectionDefinition } from '@/pages/settings/registry'
 import { useKeybindingsQuery } from '@/queries/keybindingsQuery'
 import { useKeybindingsStore } from '@/stores/keybindingsStore'
-import { useSettingsFormStore, type SettingsFormSaveState } from '@/stores/settingsFormStore'
+import type { SettingsFormSaveState } from '@/stores/settingsFormStore'
 import type { Project } from '@/types/type'
 
 defineProps<{
@@ -23,7 +24,6 @@ defineProps<{
 
 type FilterMode = 'all' | 'changed'
 
-const formStore = useSettingsFormStore()
 const keybindingsStore = useKeybindingsStore()
 const { overrides: serverOverrides, update } = useKeybindingsQuery()
 
@@ -175,22 +175,17 @@ function discard() {
     error.value = ''
 }
 
-let unregister: (() => void) | null = null
-
-onMounted(() => {
-    unregister = formStore.register({
-        id: 'keybindings',
-        dirty: () => isDirty.value,
-        saveState: () => saveState.value,
-        error: () => error.value,
-        save,
-        discard,
-    })
+useSettingsForm({
+    id: 'keybindings',
+    dirty: () => isDirty.value,
+    saveState: () => saveState.value,
+    error: () => error.value,
+    save,
+    discard,
 })
 
 onBeforeUnmount(() => {
     cancelRecording()
-    unregister?.()
 })
 </script>
 

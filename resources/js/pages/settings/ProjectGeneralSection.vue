@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { useHttp } from '@inertiajs/vue3'
 import { useQuery, useQueryCache } from '@pinia/colada'
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
+import { useSettingsForm } from '@/composables/useSettingsForm'
 import { useGeneralSettings } from '@/queries/generalSettingsQuery'
 import { PROJECTS_QUERY_KEY } from '@/queries/projectsQuery'
 import { SETTINGS_SUMMARY_QUERY_KEY } from '@/queries/settingsSummaryQuery'
 import useWorkspaces, { WORKSPACES_QUERY_KEY } from '@/queries/workspacesQuery'
 import { worktreeFilesKey } from '@/queries/worktreeFilesQuery'
-import { type SettingsFormSaveState, useSettingsFormStore } from '@/stores/settingsFormStore'
+import type { SettingsFormSaveState } from '@/stores/settingsFormStore'
 import type { Project } from '@/types/type'
 import { PROJECT_COLORS, projectTileColors } from './projectTile'
 import type { SettingsScope, SettingsSectionDefinition } from './registry'
@@ -45,7 +46,6 @@ interface CreateWorkspaceResponse {
 }
 
 const queryCache = useQueryCache()
-const formStore = useSettingsFormStore()
 const { settings: globalSettings } = useGeneralSettings()
 const { workspaces } = useWorkspaces()
 
@@ -307,21 +307,13 @@ function discardChanges() {
     syncCopyPaths(serverCopyPaths.value)
 }
 
-let unregister: (() => void) | null = null
-
-onMounted(() => {
-    unregister = formStore.register({
-        id: 'project-general',
-        dirty: () => isDirty.value,
-        saveState: () => saveState.value,
-        error: () => saveError.value,
-        save: saveChanges,
-        discard: discardChanges,
-    })
-})
-
-onBeforeUnmount(() => {
-    unregister?.()
+useSettingsForm({
+    id: 'project-general',
+    dirty: () => isDirty.value,
+    saveState: () => saveState.value,
+    error: () => saveError.value,
+    save: saveChanges,
+    discard: discardChanges,
 })
 </script>
 
