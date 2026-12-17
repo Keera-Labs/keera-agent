@@ -1,3 +1,11 @@
+export function asUtc(timestamp: string | null): string | null {
+    if (!timestamp) return null
+    const trimmed = timestamp.trim()
+    if (!trimmed) return null
+    if (/(Z|[+-]\d{2}:?\d{2})$/i.test(trimmed)) return trimmed
+    return `${trimmed.replace(' ', 'T')}Z`
+}
+
 export function relativeTime(iso: string | null, now: number): string {
     if (!iso) return ''
     const then = Date.parse(iso)
