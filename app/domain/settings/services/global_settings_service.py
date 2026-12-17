@@ -189,9 +189,7 @@ async def read_global_settings() -> dict:
     return result
 
 
-async def read_typed_global_setting(
-    key: str, model: type[SettingsModel]
-) -> SettingsModel | None:
+async def read_typed_global_setting(key: str, model: type[SettingsModel]) -> SettingsModel | None:
     row = await GlobalSettings.where("key", key).first()
     if not row:
         return None
