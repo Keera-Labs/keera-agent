@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { router } from '@inertiajs/vue3'
 import { computed } from 'vue'
-import { avatarColor, FolderIcon, projectStatusSummary } from './helpers'
+import Icon from '@/components/ui/Icon.vue'
+import { color } from '@/tokens'
+import { avatarColor, projectStatusSummary } from './helpers'
 import type { DashboardProject } from './types'
 
 const props = defineProps<{ project: DashboardProject }>()
@@ -18,7 +20,7 @@ const summary = computed(() => projectStatusSummary(props.project))
         @click="router.visit(`/${project.slug}`)"
     >
         <div class="flex items-center gap-2">
-            <FolderIcon />
+            <Icon name="folder" :size="13" :color="color.textMuted" class="shrink-0" />
             <span class="flex-1 min-w-0 text-zinc-900 text-ui-13 font-semibold truncate">{{ project.name }}</span>
             <span :class="['w-2 h-2 rounded-full shrink-0', project.online ? 'bg-success' : 'bg-zinc-400']" />
         </div>
