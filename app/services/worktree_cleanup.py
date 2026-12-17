@@ -14,12 +14,11 @@ from dataclasses import asdict, dataclass, field
 
 from fastapi_startkit.logging import Log
 
-# Never deleted even when fully pushed: other worktrees and the user work off them.
+from app.utils.agent_worktree import agent_id_for_worktree
+
 PROTECTED_BRANCHES = {"main", "master", "dev", "develop"}
 AGENT_WORKTREE_DIRS = (os.path.join(".claude", "worktrees"), ".worktrees")
-# Claude writes "claude session agent-N (pid 123 start ...)" as the lock reason.
 _LOCK_PID = re.compile(r"\(pid (\d+)")
-_AGENT_PATH = re.compile(r"/\.claude/worktrees/agent-(\d+)$")
 _GIT_ENV = {"GIT_OPTIONAL_LOCKS": "0", "GIT_TERMINAL_PROMPT": "0", "LC_ALL": "C"}
 
 
@@ -33,8 +32,7 @@ class Worktree:
 
     @property
     def agent_id(self) -> int | None:
-        match = _AGENT_PATH.search(self.path)
-        return int(match.group(1)) if match else None
+        return agent_id_for_worktree(self.path)
 
 
 @dataclass
@@ -72,13 +70,14 @@ def git(cwd: str, *args: str) -> subprocess.CompletedProcess:
     )
 
 
-def list_worktrees(repo: str) -> list[Worktree]:
-    """Every linked worktree of the repo at `repo` (the main checkout excluded)."""
+def list_worktrees(repo: str, include_main: bool = False) -> list[Worktree]:
     result = git(repo, "worktree", "list", "--porcelain")
     if result.returncode != 0:
         return []
+    blocks = result.stdout.strip().split("\n\n")
+    selected = blocks if include_main else blocks[1:]
     worktrees: list[Worktree] = []
-    for block in result.stdout.strip().split("\n\n")[1:]:
+    for block in selected:
         wt = Worktree(path="")
         for line in block.splitlines():
             key, _, value = line.partition(" ")

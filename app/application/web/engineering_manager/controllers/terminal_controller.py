@@ -8,10 +8,9 @@ from fastapi import WebSocket
 from fastapi_startkit import Config
 from fastapi_startkit.application import app
 
-from app.actions.agent_startup import wait_for_agent_cli
+from app.actions.agent_startup import signal_ready_and_relay
 from app.actions.claude_hook_action import ClaudeHookAction, agent_env
 from app.actions.mcp_setting_write_action import sync_global_mcp_config
-from app.actions.relay_delivery import deliver_pending_relay_messages
 from app.domain.agents.actions.engineering_manager_provision_action import (
     EngineeringManagerProvisionAction,
 )
@@ -108,7 +107,7 @@ async def _spawn_session(websocket: WebSocket, agent_record: Agent, cwd: str) ->
     terminal = terminal_manager.get(session_id)
 
     ready_event = mark_booting(session_id)
-    asyncio.create_task(_signal_ready_and_relay(ready_event, agent_record.id, terminal))
+    asyncio.create_task(signal_ready_and_relay(ready_event, agent_record.id, terminal))
 
     def build_cmd(agent: Agent) -> str:
         return agent.to_command(
@@ -132,9 +131,3 @@ async def _spawn_session(websocket: WebSocket, agent_record: Agent, cwd: str) ->
         auto_send=supervisor.launch_line(build_cmd(agent_record)).encode() + b"\n",
     )
     return session_id
-
-
-async def _signal_ready_and_relay(event: asyncio.Event, agent_id: int, terminal) -> None:
-    await wait_for_agent_cli(terminal, agent_id)
-    event.set()
-    await deliver_pending_relay_messages(agent_id)
