@@ -1,11 +1,10 @@
-import json
 import os
 
 from fastapi_startkit import Config
 
 from app.models.Project import Project
 from app.services.relay_identity import AGENT_TOKEN_ENV, AGENT_TOKEN_HEADER
-from app.utils.json_utils import atomic_write_json
+from app.utils.json_utils import atomic_write_json, read_json_dict
 
 # Key under mcpServers reserved for the keera-managed HTTP MCP entry in .mcp.json.
 MCP_KEY = "keera-agent-mcp"
@@ -64,15 +63,7 @@ class McpSettingWriteAction:
 
     @staticmethod
     def _load(mcp_path: str) -> dict:
-        if os.path.exists(mcp_path):
-            try:
-                with open(mcp_path) as f:
-                    data = json.load(f)
-            except (json.JSONDecodeError, OSError):
-                data = {}
-            if isinstance(data, dict):
-                return data
-        return {}
+        return read_json_dict(mcp_path)
 
 
 def sync_global_mcp_config(directory: str) -> bool:
