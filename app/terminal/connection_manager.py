@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -30,6 +31,16 @@ class ConnectionManager:
             if c == cwd:
                 return self._connections.get(key)
         return None
+
+    @staticmethod
+    async def push_json(connections, cwd: str, payload: dict) -> None:
+        bridge = connections.find_by_cwd(cwd)
+        if not bridge:
+            return
+        try:
+            await bridge.write(json.dumps(payload))
+        except Exception:
+            pass
 
     def all_for_cwd(self, cwd: str) -> list[WebsocketTerminal]:
         return [

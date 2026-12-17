@@ -53,36 +53,26 @@ async def relay(request: Request):
         from_agent, to_agent, content
     ).execute()
 
-    # Notify the frontend WebSocket so the UI updates
-    import json as _json
-
     from fastapi_startkit.application import app as _app
 
     from app.terminal.connection_manager import ConnectionManager
 
     project = await Project.find(to_agent.project_id)
-    conn_manager: ConnectionManager = _app().make("connections")
     if project:
-        cwd = os.path.expanduser(project.path)
-        ui_bridge = conn_manager.find_by_cwd(cwd)
-        if ui_bridge:
-            try:
-                await ui_bridge.write(
-                    _json.dumps(
-                        {
-                            "type": "agent_relay_message",
-                            "message_id": msg_id,
-                            "from_agent_id": from_agent_id,
-                            "from_agent_name": from_agent.name,
-                            "to_agent_id": to_agent_id,
-                            "to_agent_name": to_agent.name,
-                            "content": content,
-                            "status": "delivered" if delivered else "pending",
-                        }
-                    )
-                )
-            except Exception:
-                pass
+        await ConnectionManager.push_json(
+            _app().make("connections"),
+            os.path.expanduser(project.path),
+            {
+                "type": "agent_relay_message",
+                "message_id": msg_id,
+                "from_agent_id": from_agent_id,
+                "from_agent_name": from_agent.name,
+                "to_agent_id": to_agent_id,
+                "to_agent_name": to_agent.name,
+                "content": content,
+                "status": "delivered" if delivered else "pending",
+            },
+        )
 
     return JSONResponse(
         {
