@@ -26,40 +26,40 @@ src/
 │   └── api/
 │       └── orders/
 │           ├── controllers/
-│           │   ├── order_controller.{py|php|rs}
-│           │   └── order_cancel_controller.{py|php|rs}
+│           │   ├── order_controller.py
+│           │   └── order_cancel_controller.py
 │           ├── requests/
-│           │   └── order_store_request.{py|php|rs}
+│           │   └── order_store_request.py
 │           └── resources/
-│               └── order_resource.{py|php|rs}
+│               └── order_resource.py
 ├── domain/
 │   └── orders/
 │       ├── actions/
-│       │   ├── order_store_action.{py|php|rs}
-│       │   ├── order_cancel_store_action.{py|php|rs}
-│       │   └── order_destroy_action.{py|php|rs}
+│       │   ├── order_store_action.py
+│       │   ├── order_cancel_store_action.py
+│       │   └── order_destroy_action.py
 │       ├── contracts/
-│       │   └── payment_gateway.{py|php|rs}
+│       │   └── payment_gateway.py
 │       ├── exceptions/
-│       │   └── order_exceptions.{py|php|rs}
+│       │   └── order_exceptions.py
 │       ├── filters/
-│       │   └── order_filter.{py|php|rs}
+│       │   └── order_filter.py
 │       ├── models/
-│       │   └── order.{py|php|rs}
+│       │   └── order.py
 │       └── repositories/
-│           └── order_repository.{py|php|rs}
+│           └── order_repository.py
 └── infrastructure/
     ├── http/
-    │   ├── domain_errors.{py|php|rs}
-    │   └── exception_renderer.{py|php|rs}
+    │   ├── domain_errors.py
+    │   └── exception_renderer.py
     ├── providers/
-    │   └── payment_service_provider.{py|php|rs}
+    │   └── payment_service_provider.py
     ├── services/
     │   └── payments/
     │       └── stripe/
-    │           └── stripe_payment_gateway.{py|php|rs}
+    │           └── stripe_payment_gateway.py
     └── support/
-        └── money.{py|php|rs}
+        └── money.py
 ```
 
 ### Layer Responsibilities
@@ -127,23 +127,23 @@ Controllers are thin transport adapters restricted to the 7 standard RESTful ver
 
 Each controller method maps 1:1 to a write Action named `{Resource}{Method}Action`, where the method is the resourceful verb — never the custom verb.
 
-| Operation | Controller & Method | Route | Action |
+| Operation | Controller & Handler | Route | Action |
 | --- | --- | --- | --- |
-| List published articles | `ArticlePublishController@index` | `GET /articles/published` | — (repository read) |
-| Publish an article | `ArticlePublishController@store` | `POST /articles/{article}/publish` | `ArticlePublishStoreAction` |
-| Unpublish an article | `ArticlePublishController@destroy` | `DELETE /articles/{article}/publish` | `ArticlePublishDestroyAction` |
-| Suspend a user | `UserSuspendController@store` | `POST /users/{user}/suspend` | `UserSuspendStoreAction` |
-| Lift a suspension | `UserSuspendController@destroy` | `DELETE /users/{user}/suspend` | `UserSuspendDestroyAction` |
-| Cancel an order | `OrderCancelController@store` | `POST /orders/{order}/cancel` | `OrderCancelStoreAction` |
+| List published articles | `article_publish_controller.index` | `GET /articles/published` | — (repository read) |
+| Publish an article | `article_publish_controller.store` | `POST /articles/{article}/publish` | `ArticlePublishStoreAction` |
+| Unpublish an article | `article_publish_controller.destroy` | `DELETE /articles/{article}/publish` | `ArticlePublishDestroyAction` |
+| Suspend a user | `user_suspend_controller.store` | `POST /users/{user}/suspend` | `UserSuspendStoreAction` |
+| Lift a suspension | `user_suspend_controller.destroy` | `DELETE /users/{user}/suspend` | `UserSuspendDestroyAction` |
+| Cancel an order | `order_cancel_controller.store` | `POST /orders/{order}/cancel` | `OrderCancelStoreAction` |
 
 ```text
-// Bad: custom verbs on the main resource controller
-ArticleController@publish     → ArticlePublishAction
-ArticleController@unpublish   → ArticleUnpublishAction
+# Bad: custom verbs on the main resource controller
+article_controller.publish     → ArticlePublishAction
+article_controller.unpublish   → ArticleUnpublishAction
 
-// Good: the operation is its own resource with standard verbs
-ArticlePublishController@store    → ArticlePublishStoreAction
-ArticlePublishController@destroy  → ArticlePublishDestroyAction
+# Good: the operation is its own resource with standard verbs
+article_publish_controller.store    → ArticlePublishStoreAction
+article_publish_controller.destroy  → ArticlePublishDestroyAction
 ```
 
 - Reads (`index`, `show`) on a sub-resource go through the repository with filters — no read Actions.

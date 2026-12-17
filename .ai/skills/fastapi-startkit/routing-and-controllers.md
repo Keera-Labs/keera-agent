@@ -111,7 +111,7 @@ class UserStoreRequest(BaseModel):
     name: str
 ```
 
-and use JsonApiResource to return JSON response from the controller:
+and use `JsonResource` to return JSON response from the controller:
 ```python
 from fastapi_startkit.jsonapi import JsonResource
 

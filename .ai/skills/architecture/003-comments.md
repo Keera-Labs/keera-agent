@@ -7,9 +7,9 @@ Code must explain itself through clear names, small functions, and obvious struc
 ## 1. Default Rule
 
 - **Do not write comments.** If code needs a comment to be understood, rewrite the code instead: rename the variable, extract a well-named function, introduce a typed value object, or simplify the control flow.
-- **Never restate what the code does** (`// increment counter`, `# loop over users`, `/** Get the user */`).
+- **Never restate what the code does** (`# increment counter`, `# loop over users`, `"""Get the user."""`).
 - **No commented-out code.** Delete it; version control keeps the history.
-- **No section-divider, banner, or changelog comments** (`// ===== Helpers =====`, `// Added by X on 2024-01-01`).
+- **No section-divider, banner, or changelog comments** (`# ===== Helpers =====`, `# Added by X on 2024-01-01`).
 - **No boilerplate docblocks** that only repeat names and types already visible in the signature.
 - **No `TODO` / `FIXME` comments** without a linked ticket; track pending work in the issue tracker instead.
 
@@ -32,13 +32,14 @@ A comment is permitted **only** when it captures *why* something is done in a wa
 - Reference the source of the decision (ADR, ticket, upstream issue URL) instead of re-explaining it.
 - Delete or update the comment in the same change when the decision or constraint no longer applies — a stale comment is worse than none.
 
-```text
-// Bad: restates the code
-// Check if the order is paid
-if order.is_paid() { ... }
+```python
+# Bad: restates the code
+# Check if the order is paid
+if order.is_paid():
+    ...
 
-// Good: records a decision the code cannot express
-// Stripe retries webhooks for 72h; ack first, then process to avoid duplicate charges (ADR-0012).
+# Good: records a decision the code cannot express
+# Stripe retries webhooks for 72h; ack first, then process to avoid duplicate charges (ADR-0012).
 acknowledge(webhook)
 ```
 

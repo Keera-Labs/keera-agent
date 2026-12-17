@@ -29,9 +29,9 @@ This file provides guidance to AI coding agents working in this repository.
 
 6. When starting a feature or task, consult `.ai/skills/architecture/SKILL.md` and `.ai/skills/architecture/index.md` for HTTP layers, business logic, and boundaries.
 
-7. For the ORM, migrations and query builder, use `.ai/skills/fastapi-startkit/database.md`; for Inertia pages, use `.ai/skills/fastapi-startkit/inertia.md`; for framework conventions and testing, use `.ai/skills/fastapi-startkit/conventions.md` and `.ai/skills/fastapi-startkit/testing.md`; for git workflow and code review, use `.ai/skills/core/git-and-commits.md` and `.ai/skills/core/code-review.md`; for Vue components, state and queries under `resources/js`, use `.ai/skills/frontend/SKILL.md`.
+7. For the ORM, migrations and query builder, use `.ai/skills/fastapi-startkit/database.md` and `.ai/skills/architecture/004-repositories-and-resources.md`; for Inertia pages, use `.ai/skills/fastapi-startkit/inertia.md`; for framework conventions and testing, use `.ai/skills/fastapi-startkit/conventions.md` and `.ai/skills/fastapi-startkit/testing.md`; for clean code, git workflow and code review, use `.ai/skills/core/clean-code-principles.md`, `.ai/skills/core/git-and-commits.md` and `.ai/skills/core/code-review.md`; for Vue components, state and queries under `resources/js`, use `.ai/skills/frontend/SKILL.md`.
 
-Agent skills and guidelines live in `.ai/skills/` (installed packs from `fastapi-startkit/fastapi-startkit-guidelines` are tracked in `.ai/skills/.manifest.json` and indexed in the `<fastapi-startkit-guidelines>` block below) so every provider reads the same files; do not add provider-specific copies such as `.claude/skills/`. When rules overlap, apply precedence: project `AGENTS.md` and project-specific `SKILL.md` files first, then `.ai/skills/architecture/`, then `.ai/skills/fastapi-startkit/`.
+Agent skills and guidelines live in `.ai/skills/` (installed packs from `fastapi-startkit/fastapi-startkit-guidelines` are tracked in `.ai/skills/.manifest.json` and indexed in the managed Engineering Guidelines block below) so every provider reads the same files; do not add provider-specific copies such as `.claude/skills/`. When rules overlap, apply precedence: project `AGENTS.md` and project-specific `SKILL.md` files first, then `.ai/skills/architecture/`, then `.ai/skills/fastapi-startkit/`.
 
 ## Commands
 
@@ -170,8 +170,10 @@ Follow the installed guideline files below:
 - `.ai/skills/architecture/001-architecture.md`
 - `.ai/skills/architecture/002-exception-handling.md`
 - `.ai/skills/architecture/003-comments.md`
+- `.ai/skills/architecture/004-repositories-and-resources.md`
 - `.ai/skills/architecture/SKILL.md`
 - `.ai/skills/architecture/index.md`
+- `.ai/skills/core/clean-code-principles.md`
 - `.ai/skills/core/code-review.md`
 - `.ai/skills/core/git-and-commits.md`
 - `.ai/skills/fastapi-startkit/ai.md`
