@@ -26,6 +26,7 @@ When rules overlap, apply them in this order:
 | [`001-architecture.md`](./001-architecture.md) | Core architecture: inward-flowing DDD layering, CQRS-lite read/write separation, strict 7-verb resourceful controllers, boundary validation, JSON API envelope & status codes, and ADRs / multi-client contracts |
 | [`002-exception-handling.md`](./002-exception-handling.md) | Exception handling: don't catch by default — wrong-vs-right examples (catch-and-return-500 in controllers), typed domain exceptions mapped by the global handler, and the four allowed catch cases (translation, fallback, cleanup, non-HTTP boundaries) |
 | [`003-comments.md`](./003-comments.md) | Comments: no comments by default — code must explain itself; comments allowed only for decisions, non-obvious conventions/flows, and external constraints |
+| [`004-repositories-and-resources.md`](./004-repositories-and-resources.md) | Repositories, query builder, and resources: domain repository layout, `CacheRepository` auto-caching, Spatie v7-style fluent filtering/sorting/includes/pagination, typed `QueryRequest` sparse fieldsets, declarative Pydantic `Resource` classes (`@computed_field`, `to_meta`, `with_response`, `to_type`, `to_id`), nested includes, and automatic OpenAPI docs |
 
 ## Adding New Architecture Rules
 
