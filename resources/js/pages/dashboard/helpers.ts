@@ -1,31 +1,10 @@
-import { h, type FunctionalComponent } from 'vue'
-import { color } from '@/tokens'
-import { AGENT_TYPE_COLORS } from '@/types/agent'
 import type { Project, Workspace } from '@/types/type'
-import { agentColor } from '@/utils/agentColor'
+import { agentAvatarColor } from '@/utils/agentColor'
 import type { DashboardData, DashboardProject } from './types'
 
 export function avatarColor(agentType: string, name: string): string {
-    return AGENT_TYPE_COLORS[agentType] ?? agentColor(name)
+    return agentAvatarColor(name, agentType)
 }
-
-// lucide "folder" glyph, inlined because the Vue app has no icon package.
-export const FolderIcon: FunctionalComponent<{ size?: number; fill?: string }> = ({ size = 13, fill = color.textMuted }) =>
-    h('svg', {
-        width: size,
-        height: size,
-        viewBox: '0 0 24 24',
-        fill: 'none',
-        stroke: fill,
-        'stroke-width': 2,
-        'stroke-linecap': 'round',
-        'stroke-linejoin': 'round',
-        class: 'shrink-0',
-        'aria-hidden': 'true',
-    }, [
-        h('path', { d: 'M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z' }),
-    ])
-FolderIcon.props = ['size', 'fill']
 
 export function projectStatusSummary(p: DashboardProject): string {
     const parts: string[] = []

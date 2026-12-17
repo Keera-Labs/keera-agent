@@ -1,11 +1,10 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { AGENT_TYPE_COLORS } from '@/types/agent'
-import { agentColor } from '@/utils/agentColor'
+import { agentAvatarColor } from '@/utils/agentColor'
 
 const props = defineProps<{ name: string; agentType?: string; size: 'sm' | 'lg' }>()
 
-const background = computed(() => (props.agentType && AGENT_TYPE_COLORS[props.agentType]) || agentColor(props.name))
+const background = computed(() => agentAvatarColor(props.name, props.agentType))
 </script>
 
 <template>
