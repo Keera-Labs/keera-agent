@@ -24,9 +24,12 @@ from app.application.mcp.tools.project_tools import PROJECT_TOOLS
 from app.constant.agent_types import DEFAULT_AGENT_TYPE, AgentType
 from app.constant.command_kind import CommandKind
 from app.constant.task_status import TERMINAL_STATUSES, TaskStatus, canonical_status
+from app.domain.projects.repositories.project_repository import ProjectRepository
 from app.domain.tasks.actions.task_delete_action import TaskDeleteAction
+from app.domain.tasks.actions.task_dependency_store_action import TaskDependencyStoreAction
 from app.domain.tasks.actions.task_merge_action import TaskMergeAction
 from app.domain.tasks.actions.task_transition_action import TaskTransitionAction
+from app.domain.tasks.repositories.task_dependency_repository import TaskDependencyRepository
 from app.domain.tasks.services.task_writes import (
     record_task_event,
     revoke_stale_approval,
@@ -51,6 +54,7 @@ from app.services.task_policy import (
     pm_only_violations,
     task_actor,
 )
+from app.utils.json_utils import parse_json_list
 
 ACTOR_FIELD_DESCRIPTION = (
     "Your own agent ID. Optional: recorded in the task history when your MCP client "
@@ -62,16 +66,7 @@ RELAY_SHA_FIELDS = ("head_sha", "approved_sha", "merged_sha")
 
 
 def _load_json(value) -> list:
-    if not value:
-        return []
-    # The model may already cast JSON columns to a list; legacy rows and
-    # raw paths hand us the JSON string instead.
-    if isinstance(value, list):
-        return value
-    try:
-        return json.loads(value)
-    except (ValueError, TypeError):
-        return []
+    return parse_json_list(value)
 
 
 def _serialize_task(t: Task) -> dict:
@@ -107,12 +102,7 @@ async def _live_task(task_id: int) -> Task | None:
 
 
 async def _project_by_path(path: str) -> Optional[Project]:
-    projects = await Project.all()
-    expanded = os.path.expanduser(path).rstrip("/")
-    for p in projects:
-        if os.path.expanduser(p.path).rstrip("/") == expanded:
-            return p
-    return None
+    return await ProjectRepository().find_by_path(path)
 
 
 # ── create_task ───────────────────────────────────────────────────────────────
@@ -616,7 +606,7 @@ class AddTaskDependencyTool(Tool):
             return Response.text("Error: a task cannot depend on itself")
         if task.project_id != upstream.project_id:
             return Response.text("Error: both tasks must belong to the same project")
-        if await _depends_on(upstream.id, task.id):
+        if await TaskDependencyRepository().depends_on(upstream.id, task.id):
             return Response.text(
                 f"Error: task #{upstream.id} already depends on #{task.id}; this would form a cycle"
             )
@@ -628,42 +618,10 @@ class AddTaskDependencyTool(Tool):
             return Response.text(f"Error: {exc}")
 
         hard = bool(arguments.get("hard"))
-        existing = (
-            await TaskDependency.where("task_id", task.id)
-            .where("depends_on_task_id", upstream.id)
-            .first()
-        )
-        if existing:
-            await existing.update({"hard": hard})
-        else:
-            await TaskDependency.create(
-                {"task_id": task.id, "depends_on_task_id": upstream.id, "hard": hard}
-            )
-        await record_task_event(
-            task.id,
-            actor.agent_id,
-            task.status,
-            task.status,
-            {"depends_on": upstream.id, "hard": hard},
-        )
+        await TaskDependencyStoreAction.prepare(task, upstream, hard, actor.agent_id).handle()
         return Response.text(
             f"Task #{task.id} now depends on #{upstream.id}{' (hard)' if hard else ''}."
         )
-
-
-async def _depends_on(task_id: int, target_id: int) -> bool:
-    seen = set()
-    frontier = [task_id]
-    while frontier:
-        current = frontier.pop()
-        if current == target_id:
-            return True
-        if current in seen:
-            continue
-        seen.add(current)
-        dependencies = await TaskDependency.where("task_id", current).get()
-        frontier.extend(d.depends_on_task_id for d in dependencies)
-    return False
 
 
 # ── send_message_to_agent ─────────────────────────────────────────────────────

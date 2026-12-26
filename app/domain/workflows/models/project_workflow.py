@@ -1,24 +1,14 @@
-import json
-
 from fastapi_startkit.masoniteorm import Model
-from fastapi_startkit.masoniteorm.models.caster import BaseCast
 
 from app.domain.workflows.models.workflow import parse_steps
-from app.models.casts import NullableInt
+from app.models.casts import JsonCast, NullableInt
 
 
-class NullableJsonList(BaseCast):
+class NullableJsonList(JsonCast):
     def get(self, value):
         if value is None:
             return None
         return parse_steps(value)
-
-    def set(self, value):
-        if value is None:
-            return None
-        if isinstance(value, str):
-            return value
-        return json.dumps(value)
 
 
 class ProjectWorkflow(Model):

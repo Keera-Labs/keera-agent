@@ -1,4 +1,3 @@
-import json
 import re
 
 from fastapi_startkit.jsonapi import JsonResource
@@ -6,19 +5,9 @@ from fastapi_startkit.jsonapi import JsonResource
 from app.models.Agent import Agent
 from app.models.AgentQuestion import AgentQuestion
 from app.models.Project import Project
+from app.utils.json_utils import parse_json_list
 
 _RECOMMENDED_SUFFIX = re.compile(r"\s*\(recommended\)\s*$", re.IGNORECASE)
-
-
-def _as_list(value) -> list:
-    if isinstance(value, list):
-        return value
-    if not value:
-        return []
-    try:
-        return json.loads(value)
-    except (ValueError, TypeError):
-        return []
 
 
 def _timestamp(value) -> str | None:
@@ -54,7 +43,7 @@ class AgentQuestionResource(JsonResource[AgentQuestion]):
             "question": question.question,
             "header": question.header,
             "detail": question.detail,
-            "options": [_option(option) for option in _as_list(question.options)],
+            "options": [_option(option) for option in parse_json_list(question.options)],
             "multi_select": bool(question.multi_select),
             "status": question.status,
             "answer": question.answer,

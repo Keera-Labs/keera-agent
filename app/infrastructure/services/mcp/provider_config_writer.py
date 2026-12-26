@@ -66,31 +66,29 @@ def _load_toml_dict(path: Path) -> dict[str, Any] | None:
     return parsed
 
 
-def _claude_entry(server: SyncableMcpServer) -> dict[str, Any]:
-    if server.transport == "http":
-        return {"type": "http", "url": server.url or ""}
+def _stdio_entry(server: SyncableMcpServer) -> dict[str, Any]:
     entry: dict[str, Any] = {"command": server.command or "", "args": list(server.args)}
     if server.env:
         entry["env"] = dict(server.env)
     return entry
+
+
+def _claude_entry(server: SyncableMcpServer) -> dict[str, Any]:
+    if server.transport == "http":
+        return {"type": "http", "url": server.url or ""}
+    return _stdio_entry(server)
 
 
 def _gemini_entry(server: SyncableMcpServer) -> dict[str, Any]:
     if server.transport == "http":
         return {"httpUrl": server.url or ""}
-    entry: dict[str, Any] = {"command": server.command or "", "args": list(server.args)}
-    if server.env:
-        entry["env"] = dict(server.env)
-    return entry
+    return _stdio_entry(server)
 
 
 def _codex_entry(server: SyncableMcpServer) -> dict[str, Any]:
     if server.transport == "http":
         return {"url": server.url or ""}
-    entry: dict[str, Any] = {"command": server.command or "", "args": list(server.args)}
-    if server.env:
-        entry["env"] = dict(server.env)
-    return entry
+    return _stdio_entry(server)
 
 
 def _format_toml_key(key: str) -> str:
@@ -171,17 +169,15 @@ def _atomic_write_text(path: Path, content: str) -> None:
         raise
 
 
-def sync_claude_mcp_json(
-    directory: str | Path,
+def _sync_json_mcp_servers(
+    target_path: Path,
+    provider: str,
+    entry_builder,
     servers: list[SyncableMcpServer],
     managed_names: set[str],
+    ensure_parent: bool = False,
 ) -> bool:
-    expanded = Path(os.path.expanduser(str(directory)))
-    if not expanded.is_dir():
-        return False
-
-    mcp_path = expanded / ".mcp.json"
-    original = _load_json_dict(mcp_path)
+    original = _load_json_dict(target_path)
     if original is None:
         return False
     updated = copy.deepcopy(original)
@@ -194,7 +190,7 @@ def sync_claude_mcp_json(
         server.name: server
         for server in servers
         if server.enabled
-        and "claude" in server.providers
+        and provider in server.providers
         and server.name.lower() not in RESERVED_MCP_NAMES
     }
 
@@ -202,17 +198,32 @@ def sync_claude_mcp_json(
         if name.lower() in RESERVED_MCP_NAMES:
             continue
         if name in active_by_name:
-            existing_servers[name] = _claude_entry(active_by_name[name])
+            existing_servers[name] = entry_builder(active_by_name[name])
         else:
             existing_servers.pop(name, None)
 
-    if updated == original and mcp_path.exists():
+    if updated == original and target_path.exists():
         return False
-    if not existing_servers and not mcp_path.exists():
+    if not existing_servers and not target_path.exists():
         return False
 
-    atomic_write_json(str(mcp_path), updated)
+    if ensure_parent:
+        target_path.parent.mkdir(parents=True, exist_ok=True)
+    atomic_write_json(str(target_path), updated)
     return True
+
+
+def sync_claude_mcp_json(
+    directory: str | Path,
+    servers: list[SyncableMcpServer],
+    managed_names: set[str],
+) -> bool:
+    expanded = Path(os.path.expanduser(str(directory)))
+    if not expanded.is_dir():
+        return False
+    return _sync_json_mcp_servers(
+        expanded / ".mcp.json", "claude", _claude_entry, servers, managed_names
+    )
 
 
 def sync_gemini_settings_json(
@@ -222,40 +233,14 @@ def sync_gemini_settings_json(
 ) -> bool:
     if settings_path is None:
         return False
-
-    original = _load_json_dict(settings_path)
-    if original is None:
-        return False
-    updated = copy.deepcopy(original)
-    existing_servers = updated.get("mcpServers")
-    if not isinstance(existing_servers, dict):
-        existing_servers = {}
-        updated["mcpServers"] = existing_servers
-
-    active_by_name = {
-        server.name: server
-        for server in servers
-        if server.enabled
-        and "gemini" in server.providers
-        and server.name.lower() not in RESERVED_MCP_NAMES
-    }
-
-    for name in managed_names | set(active_by_name.keys()):
-        if name.lower() in RESERVED_MCP_NAMES:
-            continue
-        if name in active_by_name:
-            existing_servers[name] = _gemini_entry(active_by_name[name])
-        else:
-            existing_servers.pop(name, None)
-
-    if updated == original and settings_path.exists():
-        return False
-    if not existing_servers and not settings_path.exists():
-        return False
-
-    settings_path.parent.mkdir(parents=True, exist_ok=True)
-    atomic_write_json(str(settings_path), updated)
-    return True
+    return _sync_json_mcp_servers(
+        settings_path,
+        "gemini",
+        _gemini_entry,
+        servers,
+        managed_names,
+        ensure_parent=True,
+    )
 
 
 def sync_codex_config_toml(
