@@ -80,6 +80,18 @@ class TestAgentHookEventController(TestCase, DatabaseTransaction):
         await background_queue.drain()
         self.assertEqual((await Agent.find(self.agent.id)).status, "needs_input")
 
+    async def test_shutdown_applies_the_hook_events_still_queued(self):
+        release = self._hold_agent_queue()
+        await self.post(URL, json=permission_prompt(), headers=self._headers())
+
+        shutdown = asyncio.create_task(app().fastapi.router.shutdown())
+        await asyncio.sleep(0.05)
+        self.assertFalse(shutdown.done())
+        release.set()
+        await asyncio.wait_for(shutdown, 2)
+
+        self.assertEqual((await Agent.find(self.agent.id)).status, "needs_input")
+
     async def test_events_queued_behind_each_other_apply_in_arrival_order(self):
         release = self._hold_agent_queue()
 
@@ -232,8 +244,16 @@ class _RecordingBridge:
         self.sent.append(message)
 
 
+class _StuckBridge:
+    def __init__(self):
+        self.release = asyncio.Event()
+
+    async def write(self, message: str) -> None:
+        await self.release.wait()
+
+
 class _FakeConnections:
-    def __init__(self, cwd: str, bridge: _RecordingBridge):
+    def __init__(self, cwd: str, bridge: _RecordingBridge | _StuckBridge):
         self._cwd = cwd
         self._bridge = bridge
 
@@ -269,6 +289,22 @@ class TestAgentHookEventControllerPushPayload(TestCase, DatabaseTransaction):
         response.assert_ok()
         self.assertEqual(len(self.bridge.sent), 1)
         return json.loads(self.bridge.sent[0])
+
+    async def test_a_stuck_socket_does_not_delay_status_changes(self):
+        bridge = _StuckBridge()
+        app().bind("connections", _FakeConnections(os.path.expanduser(self.project.path), bridge))
+        try:
+            for payload in (permission_prompt(), {"hook_event_name": "UserPromptSubmit"}):
+                await self.post(URL, json=payload, headers={"X-Keera-Agent-Id": str(self.agent.id)})
+            await asyncio.wait_for(background_queue.hook_events.drain(), 2)
+
+            agent = await Agent.find(self.agent.id)
+            self.assertEqual(agent.status, "running")
+            self.assertIsNone(agent.attention_kind)
+            self.assertFalse(background_queue.websocket_pushes.is_idle())
+        finally:
+            bridge.release.set()
+            await background_queue.drain()
 
     async def test_ask_user_question_pushes_question_attention_kind(self):
         pushed = await self._post(ask_question("Which database?"))

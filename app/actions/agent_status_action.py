@@ -34,13 +34,6 @@ def live_agent(agent_id: int):
     return Agent.where("id", agent_id).where_null("deleted_at")
 
 
-async def find_hook_agent(header: str | None, cwd: str | None = None) -> Agent | None:
-    agent_id = hook_agent_id(header, cwd)
-    if agent_id is None:
-        return None
-    return await live_agent(agent_id).first()
-
-
 async def broadcast_sidebar_agent_change(agent: Agent) -> None:
     scope = SidebarScope.ENGINEERING_MANAGER if agent.project_id is None else SidebarScope.AGENTS
     await broadcast_sidebar_changed(scope, agent.project_id)
