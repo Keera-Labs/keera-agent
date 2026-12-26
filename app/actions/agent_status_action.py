@@ -2,9 +2,11 @@ import datetime
 import json
 import os
 import re
+from functools import partial
 
 from fastapi_startkit.application import app
 
+from app.domain.agents.queues.background_queue import websocket_pushes
 from app.events.sidebar_events import SidebarScope, broadcast_sidebar_changed
 from app.models.Agent import Agent
 from app.models.Project import Project
@@ -50,6 +52,10 @@ def utc_now() -> str:
     return datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%d %H:%M:%S")
 
 
+def push_to_bridge(bridge, payload: str) -> None:
+    websocket_pushes.dispatch(partial(bridge.write, payload), key=id(bridge), context="to a bridge")
+
+
 async def notify_agent_status(agent: Agent, status: str, attention_kind: str | None = None) -> None:
     await broadcast_sidebar_agent_change(agent)
     conn_manager: ConnectionManager = app().make("connections")
@@ -74,17 +80,11 @@ async def notify_agent_status(agent: Agent, status: str, attention_kind: str | N
                 if bridge not in bridges:
                     bridges.append(bridge)
         for bridge in bridges:
-            try:
-                await bridge.write(payload)
-            except Exception:
-                pass
+            push_to_bridge(bridge, payload)
         return
 
     project = await Project.find(agent.project_id)
     if not project:
         return
     for bridge in conn_manager.all_for_cwd(os.path.expanduser(project.path)):
-        try:
-            await bridge.write(payload)
-        except Exception:
-            pass
+        push_to_bridge(bridge, payload)

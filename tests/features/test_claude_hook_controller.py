@@ -1,11 +1,10 @@
-import asyncio
 import json
 import os
 
 from fastapi_startkit.application import app
 from fastapi_startkit.masoniteorm.testing import DatabaseTransaction
 
-from app.controllers.claude_hook_controller import _handle_claude_stopped
+from app.domain.agents.queues import background_queue
 from app.models.Agent import Agent
 from app.models.Task import Task
 from databases.factories.agent_factory import AgentFactory
@@ -38,6 +37,7 @@ class TestClaudeHookController(TestCase, DatabaseTransaction):
         cwd = os.path.expanduser(self.project.path)
 
         await self.post("/api/claude-stopped", json={"cwd": cwd})
+        await background_queue.drain()
 
         from app.models.Project import Project
 
@@ -61,7 +61,7 @@ class TestClaudeHookController(TestCase, DatabaseTransaction):
         cwd = cwd or os.path.expanduser(self.project.path)
         response = await self.post("/api/claude-stopped", json={"cwd": cwd}, headers=headers or {})
         response.assert_ok()
-        await asyncio.sleep(0.1)
+        await background_queue.drain()
 
     async def test_claude_stopped_with_agent_header_only_marks_that_agent_waiting(self):
         stopping = await AgentFactory.new().create(
@@ -177,7 +177,7 @@ class TestClaudeStoppedPushesAgentStatus(TestCase, DatabaseTransaction):
             headers={"X-Keera-Agent-Id": str(stopping.id)},
         )
         response.assert_ok()
-        await asyncio.sleep(0.1)
+        await background_queue.drain()
 
         self.assertEqual(
             self._agent_status_pushes(),
@@ -203,7 +203,7 @@ class TestClaudeStoppedPushesAgentStatus(TestCase, DatabaseTransaction):
             json={"cwd": self.cwd},
             headers={"X-Keera-Agent-Id": str(already_waiting.id)},
         )
-        await asyncio.sleep(0.1)
+        await background_queue.drain()
 
         self.assertEqual(self._agent_status_pushes(), [])
 
@@ -224,7 +224,8 @@ class TestClaudeStoppedPushesAgentStatus(TestCase, DatabaseTransaction):
         terminal = _FakeTerminalManager(["sess-worker", "sess-pm"])
         app().bind("terminal", terminal)
 
-        await _handle_claude_stopped(self.project, self.cwd, agent_id=None)
+        await self.post("/api/claude-stopped", json={"cwd": self.cwd})
+        await background_queue.drain()
 
         self.assertEqual(terminal.writes, [])
         self.assertEqual((await Task.find(task.id)).status, "pending")

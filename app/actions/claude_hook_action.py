@@ -9,6 +9,7 @@ from app.services.relay_identity import AGENT_TOKEN_ENV
 from app.utils.json_utils import atomic_write_json
 from app.utils.process_env import user_env
 
+_HOOK_TIMEOUT_SECONDS = 5
 # URL paths that identify keera-managed Claude hooks.
 _STOP_PATH = "/api/claude-stopped"
 _AGENT_EVENT_PATH = "/api/agent-hook-events"
@@ -125,7 +126,7 @@ class ClaudeHookAction:
 
     @staticmethod
     def _http_hook(url: str, attributed: bool) -> dict:
-        hook: dict = {"type": "http", "url": url}
+        hook: dict = {"type": "http", "url": url, "timeout": _HOOK_TIMEOUT_SECONDS}
         if attributed:
             hook["headers"] = {AGENT_ID_HEADER: f"${AGENT_ID_ENV}"}
             hook["allowedEnvVars"] = [AGENT_ID_ENV]
