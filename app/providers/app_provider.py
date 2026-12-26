@@ -68,8 +68,11 @@ class AppProvider(Provider):
         )
 
         from app import agent_health_probe
+        from app.domain.agents.queues import background_queue
 
         self.app.fastapi.add_event_handler("shutdown", agent_health_probe.stop)
+        self.app.fastapi.add_event_handler("shutdown", background_queue.hook_events.drain)
+        self.app.fastapi.add_event_handler("shutdown", background_queue.websocket_pushes.drain)
 
         async def on_startup():
             """Ensure built-in templates are seeded."""

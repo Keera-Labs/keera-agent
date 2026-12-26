@@ -1,6 +1,7 @@
 import asyncio
 import json
 import os
+from functools import partial
 from typing import Annotated
 
 from fastapi import Header, Request
@@ -13,9 +14,11 @@ from app.actions.agent_status_action import (
     hook_agent_id,
     live_agent,
     notify_agent_status,
+    push_to_bridge,
     utc_now,
 )
 from app.actions.relay_delivery import deliver_pending_relay_messages
+from app.domain.agents.queues.background_queue import hook_events, relay_deliveries
 from app.models.Agent import Agent
 from app.models.AgentRelayMessage import AgentRelayMessage
 from app.models.Project import Project
@@ -70,27 +73,41 @@ async def claude_stopped(
     if not cwd:
         return JSONResponse({}, status_code=200)
 
-    stopped_agent_id = hook_agent_id(x_keera_agent_id, cwd)
-    if stopped_agent_id is not None:
-        await settle_pending_questions(stopped_agent_id)
+    agent_id = hook_agent_id(x_keera_agent_id, cwd)
+    hook_events.dispatch(
+        partial(_apply_stop, agent_id, cwd),
+        key=agent_id if agent_id is not None else cwd,
+        context=f"agent {agent_id} Stop",
+    )
+    return JSONResponse({}, status_code=200)
 
-    # Find the project by path and mark as idle
+
+async def _apply_stop(agent_id: int | None, cwd: str) -> None:
+    if agent_id is not None:
+        await settle_pending_questions(agent_id)
+
     project = await _find_project_by_cwd(cwd)
     if project:
         await Project.where("id", project.id).update({"claude_status": "idle"})
+    elif agent_id is None:
+        return
 
-    # Use the project's actual stored path for connection/pty_writer lookups so that
-    # worktree cwds (e.g. <project>/.claude/worktrees/agent-N) resolve correctly.
     project_cwd = os.path.expanduser(project.path) if project else cwd
+    _push_claude_stopped(project_cwd)
+    await _mark_stopped_agent_waiting(agent_id)
 
-    # Fire background work and return immediately so the hook client doesn't time out.
-    # All deferred I/O (sleeps + PTY writes) runs in the background task.
-    if project:
-        asyncio.create_task(_handle_claude_stopped(project, project_cwd, stopped_agent_id))
-    elif stopped_agent_id is not None:
-        asyncio.create_task(_handle_global_agent_stopped(stopped_agent_id, cwd))
+    relay_deliveries.dispatch(
+        partial(_deliver_agent_relay_messages, project, project_cwd)
+        if project
+        else partial(_deliver_global_agent_relay, agent_id, cwd),
+        context=f"after agent {agent_id} Stop",
+    )
 
-    return JSONResponse({}, status_code=200)
+
+def _push_claude_stopped(cwd: str) -> None:
+    bridge = _find_project_bridge(cwd)
+    if bridge:
+        push_to_bridge(bridge, json.dumps({"type": "claude_stopped", "cwd": cwd}))
 
 
 async def _mark_stopped_agent_waiting(agent_id: int | None) -> None:
@@ -115,15 +132,7 @@ async def _mark_stopped_agent_waiting(agent_id: int | None) -> None:
     await notify_agent_status(agent, "waiting")
 
 
-async def _handle_global_agent_stopped(agent_id: int, cwd: str) -> None:
-    bridge = _find_project_bridge(cwd)
-    if bridge:
-        try:
-            await bridge.write(json.dumps({"type": "claude_stopped", "cwd": cwd}))
-        except Exception:
-            pass
-    await _mark_stopped_agent_waiting(agent_id)
-
+async def _deliver_global_agent_relay(agent_id: int, cwd: str) -> None:
     agent = await live_agent(agent_id).where_not_null("session_id").first()
     if not agent:
         return
@@ -146,36 +155,7 @@ async def _handle_global_agent_stopped(agent_id: int, cwd: str) -> None:
     if not delivered:
         return
 
-    bridge = _find_project_bridge(cwd)
-    if bridge:
-        try:
-            await bridge.write(
-                json.dumps(
-                    {
-                        "type": "agent_relay_delivered",
-                        "agent_id": agent.id,
-                        "count": delivered,
-                    }
-                )
-            )
-        except Exception:
-            pass
-
-
-async def _handle_claude_stopped(project, project_cwd: str, agent_id: int | None = None) -> None:
-    """Background work after Claude stops — runs after HTTP 200 is already sent."""
-    # Notify the frontend that Claude is idle
-    bridge = _find_project_bridge(project_cwd)
-    if bridge:
-        try:
-            await bridge.write(json.dumps({"type": "claude_stopped", "cwd": project_cwd}))
-        except Exception:
-            pass
-
-    await _mark_stopped_agent_waiting(agent_id)
-
-    # Deliver pending agent relay messages to any agents with active PTYs
-    await _deliver_agent_relay_messages(project, project_cwd)
+    _push_relay_delivered(cwd, agent.id, delivered)
 
 
 async def _deliver_agent_relay_messages(project, cwd: str) -> None:
@@ -218,18 +198,13 @@ async def _deliver_agent_relay_messages(project, cwd: str) -> None:
         if not delivered:
             continue
 
-        # Notify frontend about the delivered messages
-        bridge = _find_project_bridge(cwd)
-        if bridge:
-            try:
-                await bridge.write(
-                    json.dumps(
-                        {
-                            "type": "agent_relay_delivered",
-                            "agent_id": agent.id,
-                            "count": delivered,
-                        }
-                    )
-                )
-            except Exception:
-                pass
+        _push_relay_delivered(cwd, agent.id, delivered)
+
+
+def _push_relay_delivered(cwd: str, agent_id: int, count: int) -> None:
+    bridge = _find_project_bridge(cwd)
+    if bridge:
+        push_to_bridge(
+            bridge,
+            json.dumps({"type": "agent_relay_delivered", "agent_id": agent_id, "count": count}),
+        )

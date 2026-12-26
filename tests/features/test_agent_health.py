@@ -19,6 +19,7 @@ from app.actions.agent_health_action import (
     probe_agent,
     probe_live_agents,
 )
+from app.domain.agents.queues import background_queue
 from app.mcp.tools import DeleteAgentTool, GetOrchestratedAgentsTool, HeartbeatTool, ListAgentsTool
 from app.models.Agent import Agent
 from app.models.AgentRelayMessage import AgentRelayMessage
@@ -88,6 +89,7 @@ class TestPassiveHeartbeat(TestCase, DatabaseTransaction):
             headers={"X-Keera-Agent-Id": str(agent_id)},
         )
         response.assert_ok()
+        await background_queue.drain()
 
     async def test_hook_event_records_a_heartbeat(self):
         await self._post_tool_use(self.agent.id)

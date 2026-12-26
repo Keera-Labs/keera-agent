@@ -1,5 +1,6 @@
 from fastapi_startkit.masoniteorm.testing import DatabaseTransaction
 
+from app.domain.agents.queues import background_queue
 from app.models.Agent import Agent
 from app.models.AgentQuestion import AgentQuestion
 from databases.factories.agent_factory import AgentFactory
@@ -64,6 +65,7 @@ class TestAgentQuestionController(TestCase, DatabaseTransaction):
     async def _hook(self, payload: dict, agent_id: str | None = None):
         headers = {"X-Keera-Agent-Id": agent_id if agent_id is not None else str(self.agent.id)}
         response = await self.post(HOOK_URL, json=payload, headers=headers)
+        await background_queue.drain()
         response.assert_ok()
         self.assertEqual(response.json(), {})
 

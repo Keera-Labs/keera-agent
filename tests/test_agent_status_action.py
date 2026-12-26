@@ -7,6 +7,7 @@ from fastapi_startkit.application import app
 from fastapi_startkit.masoniteorm.testing import DatabaseTransaction
 
 from app.actions.agent_status_action import notify_agent_status
+from app.domain.agents.queues import background_queue
 from databases.factories.agent_factory import AgentFactory
 from databases.factories.project_factory import ProjectFactory
 from tests.test_case import TestCase
@@ -48,6 +49,7 @@ class TestNotifyAgentStatus(TestCase, DatabaseTransaction):
 
     async def test_payload_includes_attention_kind_when_present(self):
         await notify_agent_status(self.agent, "needs_input", "question")
+        await background_queue.drain()
 
         self.assertEqual(len(self.bridge.sent), 1)
         payload = json.loads(self.bridge.sent[0])
@@ -63,6 +65,7 @@ class TestNotifyAgentStatus(TestCase, DatabaseTransaction):
 
     async def test_payload_has_null_attention_kind_when_absent(self):
         await notify_agent_status(self.agent, "running")
+        await background_queue.drain()
 
         payload = json.loads(self.bridge.sent[0])
         self.assertIsNone(payload["attention_kind"])
