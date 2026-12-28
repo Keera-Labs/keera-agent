@@ -333,7 +333,7 @@ wheels = [
 
 [[package]]
 name = "fastapi-startkit"
-version = "0.75.2"
+version = "0.78.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "cleo" },
@@ -345,9 +345,9 @@ dependencies = [
     { name = "requests" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/82/64/568547fe3ed9caa69a9a3e4a2e9fd9038f585428f7232a35a5d633a920c8/fastapi_startkit-0.75.2.tar.gz", hash = "sha256:68db3d96d237456067188400f1a9f2f35720a7979da177e9d2d9607b5eb00b8d", size = 296516, upload-time = "2026-11-10T03:59:24.565Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/c6/15/29649624a484b45ddd51215bf252549a60a72d6247cadc0d70dce6a270f2/fastapi_startkit-0.78.2.tar.gz", hash = "sha256:1f527217edbec9ba4d3c028abf9e20d7288ce4abefcec1002a47c7090ddf2cab", size = 316443, upload-time = "2026-12-10T11:43:28.81Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/4d/13/d6951525784343bdef58679f6b79d896803825c2809f7739d8a3f5459f6d/fastapi_startkit-0.75.2-py3-none-any.whl", hash = "sha256:7280f0277c8d28cdae411b0a94f8f48d98909e42800d03cf8ed5e8d97f1ab41a", size = 479255, upload-time = "2026-11-10T03:59:23.091Z" },
+    { url = "https://files.pythonhosted.org/packages/0f/c2/406b7e2daf3def84c414c059c936c52a3c7c5f8887a4867b1a1db176e120/fastapi_startkit-0.78.2-py3-none-any.whl", hash = "sha256:3289b5e45d3aa442bde629b623323f854bb568322bf4fef5493b86feca3e5951", size = 512300, upload-time = "2026-12-10T11:43:27.527Z" },
 ]
 
 [package.optional-dependencies]
@@ -365,6 +365,20 @@ sqlite = [
 ]
 vite = [
     { name = "jinja2" },
+]
+
+[[package]]
+name = "fastapi-startkit-telescope"
+version = "0.1.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "fastapi-startkit", extra = ["fastapi"] },
+    { name = "opentelemetry-api" },
+    { name = "opentelemetry-sdk" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/b8/86/b18fc9eaa3370ff4b15c3430edc3ed4e76faea068211497b5d429eabfab2/fastapi_startkit_telescope-0.1.1.tar.gz", hash = "sha256:3e470951f40bd68189d8c66695adc02b74d00c4bd53e57448be42c32fa830c38", size = 93729, upload-time = "2026-12-13T02:55:17.633Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/59/d5/1da777d5c0e153c4fd0695daf83c0a1e1cec981fae9848f5c23f98d8dd9e/fastapi_startkit_telescope-0.1.1-py3-none-any.whl", hash = "sha256:da8ce5e708395b517f0e8fee4b2a5d4b7be82ac378375a5e85d7d58656b6c242", size = 119566, upload-time = "2026-12-13T02:55:16.388Z" },
 ]
 
 [[package]]
@@ -573,6 +587,7 @@ version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
     { name = "fastapi-startkit", extra = ["database", "fastapi", "sqlite", "vite"] },
+    { name = "fastapi-startkit-telescope" },
     { name = "playwright" },
 ]
 
@@ -588,7 +603,8 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "fastapi-startkit", extras = ["database", "fastapi", "sqlite", "vite"], specifier = ">=0.75.2" },
+    { name = "fastapi-startkit", extras = ["database", "fastapi", "sqlite", "vite"], specifier = ">=0.78,<0.78.3" },
+    { name = "fastapi-startkit-telescope", specifier = "==0.1.1" },
     { name = "playwright", specifier = ">=1.60.0" },
 ]
 
@@ -685,6 +701,45 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/d6/54/cfe61301667036ec958cb99bd3efefba235e65cdeb9c84d24a8293ba1d90/mdurl-0.1.2.tar.gz", hash = "sha256:bb413d29f5eea38f31dd4754dd7377d4465116fb207585f97bf925588687c1ba", size = 8729, upload-time = "2022-08-14T12:40:10.846Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/b3/38/89ba8ad64ae25be8de66a6d463314cf1eb366222074cfda9ee839c56a4b4/mdurl-0.1.2-py3-none-any.whl", hash = "sha256:84008a41e51615a49fc9966191ff91509e3c40b939176e643fd50a5c2196b8f8", size = 9979, upload-time = "2022-08-14T12:40:09.779Z" },
+]
+
+[[package]]
+name = "opentelemetry-api"
+version = "1.46.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "typing-extensions" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/7d/b0/99de1d44362c8cafb4ea383f28274fd5af2c06ca538983c912e1f9a6ec67/opentelemetry_api-1.46.1.tar.gz", hash = "sha256:070965952c8c5c5fe4784b19c1a413aaa9d4f9e0651bc3cbac4aa8a74888acd9", size = 85301, upload-time = "2026-12-04T21:26:03.53Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/f1/f0/20152aa78eaed1f3546b5ab5694084370244c562f930f74c4ad8a31170dd/opentelemetry_api-1.46.1-py3-none-any.whl", hash = "sha256:d1250d198381c8e55dc42239e073a9c413cd4149281419971ab766f9e8e2e4b5", size = 65371, upload-time = "2026-12-04T21:25:41.64Z" },
+]
+
+[[package]]
+name = "opentelemetry-sdk"
+version = "1.46.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "opentelemetry-api" },
+    { name = "opentelemetry-semantic-conventions" },
+    { name = "typing-extensions" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/e0/0a/0c5c8d473771f76c4a4926f27438a68a020a08197fea1170ffde9a418dde/opentelemetry_sdk-1.46.1.tar.gz", hash = "sha256:11de3f580ca275c8b7e57429c74edb5cea129f5d23222055380be67a683940ce", size = 237381, upload-time = "2026-12-04T21:26:16.579Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/13/2b/8d7b9f35dfa54e9c25949596468e03aa717dda2784ecd77cb15b4f9be1e4/opentelemetry_sdk-1.46.1-py3-none-any.whl", hash = "sha256:39a60b871ead2d8679c355e1e03c03ad95a4815c36b7f6d62c9d7bcc2a72a80b", size = 143548, upload-time = "2026-12-04T21:26:00.715Z" },
+]
+
+[[package]]
+name = "opentelemetry-semantic-conventions"
+version = "0.67b1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "opentelemetry-api" },
+    { name = "typing-extensions" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/5d/e3/0ca58e5de2e369d4291772ec05cb7e1693dc1348e0639a4244c0d0409b15/opentelemetry_semantic_conventions-0.67b1.tar.gz", hash = "sha256:5df8882bf844fb44d1a8e9be1ac71264fbb8a810e3a88bc677677f486c8e6208", size = 163101, upload-time = "2026-12-04T21:26:17.469Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/86/79/f9dd026aae9d361774fcf697c8494dd89f9817636bbccb23bc884ef92f02/opentelemetry_semantic_conventions-0.67b1-py3-none-any.whl", hash = "sha256:d791e8a68949c606b1e47c0eaadca2ea7e100923852e7cd0d2957f5c6b46b19c", size = 223065, upload-time = "2026-12-04T21:26:01.74Z" },
 ]
 
 [[package]]
