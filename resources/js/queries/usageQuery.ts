@@ -1,4 +1,5 @@
 import { useQuery } from '@pinia/colada'
+import { defineStore } from 'pinia'
 import { toValue, type MaybeRefOrGetter } from 'vue'
 import { useRefetchInterval } from '@/composables/useRefetchInterval'
 
@@ -58,18 +59,31 @@ async function fetchProjectUsage(projectId: number): Promise<ProjectUsage | null
     return (json.data?.attributes as ProjectUsage | undefined) ?? null
 }
 
+const useUsageRequestClock = defineStore('usage-request-clock', () => ({
+    startedAt: new Map<number, number>(),
+}))
+
 /** Claude token usage of a project, read from the session transcripts and polled. */
 export function useProjectUsage(projectIdSource: MaybeRefOrGetter<number | null | undefined>) {
     const projectId = () => toValue(projectIdSource) ?? null
     const enabled = () => projectId() !== null
 
+    const clock = useUsageRequestClock()
+
     const query = useQuery({
         key: () => [...PROJECT_USAGE_QUERY_KEY, projectId() ?? 0],
-        query: () => fetchProjectUsage(projectId()!),
+        query: () => {
+            clock.startedAt.set(projectId()!, Date.now())
+            return fetchProjectUsage(projectId()!)
+        },
         enabled,
         staleTime: USAGE_STALE_MS,
     })
-    useRefetchInterval(query.refresh, USAGE_POLL_MS, enabled)
+    const refetchIfLastRequestIsDue = () => {
+        const age = Date.now() - (clock.startedAt.get(projectId()!) ?? 0)
+        if (age >= USAGE_STALE_MS && query.asyncStatus.value !== 'loading') query.refetch()
+    }
+    useRefetchInterval(refetchIfLastRequestIsDue, USAGE_POLL_MS, enabled)
 
     return { usage: query.data }
 }

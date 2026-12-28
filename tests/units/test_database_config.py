@@ -55,7 +55,10 @@ class TestDatabaseConfig(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await self._count(), 0)
 
     async def test_readers_do_not_block_writers(self):
-        async with self.engine.connect() as connection:
-            mode = (await connection.execute(text("PRAGMA journal_mode"))).scalar_one()
+        async with self.engine.connect() as reader:
+            await reader.execute(text("BEGIN"))
+            await reader.execute(text("SELECT COUNT(*) FROM entries"))
 
-        self.assertEqual(mode, "wal")
+            await asyncio.wait_for(self._insert(0), timeout=2)
+
+        self.assertEqual(await self._count(), 1)
