@@ -2,8 +2,7 @@
 
 A statusLine set with --settings replaces the user's own for that session, so this
 script chains to it: the user's statusline gets the same stdin and its output is
-printed unchanged. In parallel it forwards the plan-limit and context usage to Keera
-whenever they differ from the last report Keera accepted.
+printed unchanged. In parallel it forwards the plan-limit and context usage to Keera.
 Claude Code runs this on every refresh, so it must stay fast and never fail.
 Stdlib only: it runs under Keera's interpreter but outside the app.
 
@@ -15,12 +14,14 @@ import os
 import subprocess
 import sys
 import threading
+import time
 import urllib.request
 
 AGENT_ID_ENV = "KEERA_AGENT_ID"
 MARKER = "keera_statusline"
 CHAIN_TIMEOUT = 2.0
 REPORT_TIMEOUT = 1.0
+ACCEPTED_TTL_SECONDS = 5 * 60
 LIMIT_WINDOWS = ("five_hour", "seven_day")
 
 
@@ -89,13 +90,21 @@ def _read_text(path: str) -> str | None:
         return None
 
 
+def _accepted_recently(path: str, body: str) -> bool:
+    try:
+        age = time.time() - os.path.getmtime(path)
+    except OSError:
+        return False
+    return 0 <= age < ACCEPTED_TTL_SECONDS and _read_text(path) == body
+
+
 def _report(url: str | None, state_dir: str | None, payload: dict) -> None:
     agent_id = os.environ.get(AGENT_ID_ENV, "")
     if not url or not agent_id.isdigit():
         return
     body = json.dumps(report_body(int(agent_id), payload))
     accepted_path = os.path.join(state_dir, f"{agent_id}.json") if state_dir else None
-    if accepted_path and _read_text(accepted_path) == body:
+    if accepted_path and _accepted_recently(accepted_path, body):
         return
     request = urllib.request.Request(
         url,

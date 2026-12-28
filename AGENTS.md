@@ -119,6 +119,8 @@ bash bin/build.sh --no-build  # skip Vite, just sync files
 - `Project` has many `TerminalSession` records; tracks `last_session_id` and `claude_status` (`running`/`idle`)
 - `TerminalSession` has many `TerminalOutput` records
 
+**SQLite backups:** the database runs in WAL mode, so recent writes (on a new database, even every table) can exist only in `storage/keera.db-wal`; a copy of `keera.db` alone can be missing data. Back up with `sqlite3 storage/keera.db ".backup backup.db"`, which is safe while the app is running. A file-level backup must include `keera.db-wal` together with `keera.db` and be taken with the app stopped.
+
 ### Directory layout
 - `app/controllers/` — one file per resource, plain async functions (no class-based views)
 - `app/models/` — minimal Masonite ORM models (just `__table__` declaration; schema is in migrations)

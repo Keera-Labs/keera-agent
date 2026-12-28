@@ -49,3 +49,14 @@ it.each([0, 1_000, 20_000])('polls once per interval for consumers mounted %i ms
 
     expect(fetchMock).toHaveBeenCalledTimes(5)
 })
+
+it.each([8_000, 20_000])('keeps the poll interval when a request takes %i ms', async (latency) => {
+    fetchMock.mockImplementation(() => new Promise((resolve) => {
+        setTimeout(() => resolve({ ok: true, json: async () => ({ data: { attributes: {} } }) }), latency)
+    }))
+    mountConsumer()
+
+    await advance(USAGE_POLL_MS * 4)
+
+    expect(fetchMock).toHaveBeenCalledTimes(5)
+})

@@ -155,6 +155,18 @@ class TestKeeraStatusline(unittest.TestCase):
 
         self.assertEqual([body["context_used_percentage"] for body in _Collector.bodies], [8, 9])
 
+    def test_an_unchanged_report_is_sent_again_once_the_accepted_file_expires(self):
+        url = self._start_collector()
+        self._run(PAYLOAD, url=url)
+        accepted = Path(self.state_dir) / "7.json"
+        expired = accepted.stat().st_mtime - statusline.ACCEPTED_TTL_SECONDS - 1
+        os.utime(accepted, (expired, expired))
+
+        self._run(PAYLOAD, url=url)
+        self._run(PAYLOAD, url=url)
+
+        self.assertEqual(len(_Collector.bodies), 2)
+
     def test_a_rejected_report_is_retried(self):
         url = self._start_collector(status=500)
 
