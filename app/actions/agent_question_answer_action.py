@@ -1,7 +1,7 @@
 import asyncio
 import weakref
 
-from app.actions.agent_question_action import settle_pending_questions
+from app.actions.agent_question_action import mark_question_answered, settle_pending_questions
 from app.actions.agent_status_action import (
     CLEARED_ATTENTION,
     live_agent,
@@ -9,7 +9,6 @@ from app.actions.agent_status_action import (
     utc_now,
 )
 from app.actions.terminal_write_action import TerminalWriteAction
-from app.events.sidebar_events import SidebarScope, broadcast_sidebar_changed
 from app.exceptions.agent_question_conflict_error import AgentQuestionConflictError
 from app.exceptions.agent_question_invalid_answer_error import AgentQuestionInvalidAnswerError
 from app.models.Agent import Agent
@@ -59,10 +58,10 @@ class AgentQuestionAnswerAction:
         if not terminal:
             raise AgentQuestionConflictError("The agent's terminal is not running.")
         if agent.status != "needs_input":
-            await self._mark_answered(None)
+            await mark_question_answered(self.question.id, None)
             raise AgentQuestionConflictError("This question is no longer waiting for an answer.")
 
-        await self._mark_answered(self._answer())
+        await mark_question_answered(self.question.id, self._answer())
 
         if self.question.kind == "permission":
             await self._reply_to_permission(terminal)
@@ -77,17 +76,6 @@ class AgentQuestionAnswerAction:
         )
         await notify_agent_status(agent, "running")
         return await AgentQuestion.find(self.question.id)
-
-    async def _mark_answered(self, answer: str | None) -> None:
-        await AgentQuestion.where("id", self.question.id).update(
-            {
-                "status": "answered",
-                "answer": answer,
-                "answered_at": utc_now(),
-                "updated_at": utc_now(),
-            }
-        )
-        await broadcast_sidebar_changed(SidebarScope.INBOX)
 
     def _permission_choice(self) -> str | None:
         return next((choice for choice in self.choices if choice in PERMISSION_CHOICES), None)

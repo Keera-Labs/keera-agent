@@ -51,7 +51,7 @@ async def _store_answers(agent: Agent, event: AgentHookEventRequest) -> None:
     answers = event.answers()
     pending = await _questions_for(agent, event.tool_use_id).where("status", "pending").get()
     for question in pending:
-        await _mark_answered(question.id, answers.get(question.question))
+        await mark_question_answered(question.id, answers.get(question.question))
 
 
 async def _store_permission(agent: Agent, event: AgentHookEventRequest) -> None:
@@ -90,7 +90,7 @@ async def settle_pending_questions(agent_id: int) -> None:
     for question in (
         await AgentQuestion.where("agent_id", agent_id).where("status", "pending").get()
     ):
-        await _mark_answered(question.id, None)
+        await mark_question_answered(question.id, None)
 
 
 async def has_pending_question(agent_id: int) -> bool:
@@ -100,10 +100,10 @@ async def has_pending_question(agent_id: int) -> bool:
 
 async def _settle_pending_permissions(agent: Agent) -> None:
     for permission in await _pending(agent).where("kind", "permission").get():
-        await _mark_answered(permission.id, None)
+        await mark_question_answered(permission.id, None)
 
 
-async def _mark_answered(question_id: int, answer: str | None) -> None:
+async def mark_question_answered(question_id: int, answer: str | None) -> None:
     await AgentQuestion.where("id", question_id).update(
         {
             "status": "answered",
