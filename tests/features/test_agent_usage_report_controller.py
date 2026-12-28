@@ -1,3 +1,4 @@
+import asyncio
 import os
 import tempfile
 import time
@@ -46,6 +47,34 @@ class TestAgentUsageReportController(TestCase, DatabaseTransaction):
         attributes = second.json()["data"]["attributes"]
         self.assertEqual(attributes["five_hour"]["used_percentage"], 64.0)
         self.assertEqual(attributes["context_used_percentage"], 52.5)
+
+    async def test_the_last_agent_to_report_sets_the_account_limits(self):
+        newer = await AgentFactory.new().create(project_id=self.project.id)
+        await AgentUsageReportFactory.new().create(
+            agent_id=self.agent.id, five_hour_used_percentage=10.0, updated_at="2026-01-01 00:00:00"
+        )
+        await AgentUsageReportFactory.new().create(
+            agent_id=newer.id, five_hour_used_percentage=30.0, updated_at="2026-01-02 00:00:00"
+        )
+
+        await self.post(
+            "/api/agent-usage-reports", json=await self._payload(five_hour_used_percentage=64.0)
+        )
+
+        response = await self.get(f"/api/projects/{self.project.id}/usage")
+        limits = response.json()["data"]["attributes"]["limits"]
+        self.assertEqual(limits["five_hour"]["used_percentage"], 64.0)
+
+    async def test_simultaneous_first_reports_keep_one_row(self):
+        payloads = [await self._payload(context_used_percentage=value) for value in range(5)]
+
+        responses = await asyncio.gather(
+            *(self.post("/api/agent-usage-reports", json=payload) for payload in payloads)
+        )
+
+        for response in responses:
+            response.assert_ok()
+        self.assertEqual(await AgentUsageReport.where("agent_id", self.agent.id).count(), 1)
 
     async def test_store_accepts_a_report_without_rate_limits(self):
         response = await self.post(

@@ -27,11 +27,12 @@ PAYLOAD = {
 
 class _Collector(BaseHTTPRequestHandler):
     bodies: list = []
+    status = 201
 
     def do_POST(self):
         length = int(self.headers["Content-Length"])
         _Collector.bodies.append(json.loads(self.rfile.read(length)))
-        self.send_response(201)
+        self.send_response(_Collector.status)
         self.end_headers()
 
     def log_message(self, *args):
@@ -42,11 +43,21 @@ class TestKeeraStatusline(unittest.TestCase):
     def setUp(self):
         self.home = tempfile.TemporaryDirectory()
         self.addCleanup(self.home.cleanup)
+        self.state_dir = str(Path(self.home.name) / "usage-reports")
 
     def _user_statusline(self, command: str, directory: str | None = None) -> None:
         settings = Path(directory or self.home.name) / ".claude" / "settings.json"
         settings.parent.mkdir(parents=True, exist_ok=True)
         settings.write_text(json.dumps({"statusLine": {"type": "command", "command": command}}))
+
+    def _start_collector(self, status: int = 201) -> str:
+        _Collector.bodies = []
+        _Collector.status = status
+        server = HTTPServer(("127.0.0.1", 0), _Collector)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        return f"http://127.0.0.1:{server.server_port}/api/agent-usage-reports"
 
     def _run(self, payload: dict | str, url: str | None = None, agent_id: str | None = "7"):
         env = {**os.environ, "HOME": self.home.name}
@@ -54,7 +65,7 @@ class TestKeeraStatusline(unittest.TestCase):
         if agent_id:
             env[statusline.AGENT_ID_ENV] = agent_id
         stdin = payload if isinstance(payload, str) else json.dumps(payload)
-        args = [sys.executable, str(SCRIPT)] + ([url] if url else [])
+        args = [sys.executable, str(SCRIPT)] + ([url, self.state_dir] if url else [])
         return subprocess.run(
             args, input=stdin, capture_output=True, text=True, env=env, timeout=10
         )
@@ -118,11 +129,7 @@ class TestKeeraStatusline(unittest.TestCase):
         self.assertEqual(result.stdout, "")
 
     def test_posts_the_report_for_the_agent(self):
-        _Collector.bodies = []
-        server = HTTPServer(("127.0.0.1", 0), _Collector)
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-        self.addCleanup(server.shutdown)
-        url = f"http://127.0.0.1:{server.server_port}/api/agent-usage-reports"
+        url = self._start_collector()
 
         self._run(PAYLOAD, url=url, agent_id="42")
         self._run(PAYLOAD, url=url, agent_id=None)
@@ -130,3 +137,28 @@ class TestKeeraStatusline(unittest.TestCase):
         self.assertEqual(len(_Collector.bodies), 1)
         self.assertEqual(_Collector.bodies[0]["agent_id"], 42)
         self.assertEqual(_Collector.bodies[0]["seven_day_used_percentage"], 41.2)
+
+    def test_repeated_refreshes_with_the_same_usage_post_once(self):
+        url = self._start_collector()
+
+        for _ in range(3):
+            self._run(PAYLOAD, url=url)
+        self._run(PAYLOAD, url=url, agent_id="8")
+
+        self.assertEqual([body["agent_id"] for body in _Collector.bodies], [7, 8])
+
+    def test_changed_usage_is_posted_immediately(self):
+        url = self._start_collector()
+
+        self._run(PAYLOAD, url=url)
+        self._run({**PAYLOAD, "context_window": {"used_percentage": 9}}, url=url)
+
+        self.assertEqual([body["context_used_percentage"] for body in _Collector.bodies], [8, 9])
+
+    def test_a_rejected_report_is_retried(self):
+        url = self._start_collector(status=500)
+
+        self._run(PAYLOAD, url=url)
+        self._run(PAYLOAD, url=url)
+
+        self.assertEqual(len(_Collector.bodies), 2)

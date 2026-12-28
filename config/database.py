@@ -2,7 +2,8 @@ from dataclasses import dataclass, field
 from typing import Any, Dict
 
 from fastapi_startkit.environment import env, value
-from fastapi_startkit.masoniteorm import SQLiteConfig
+
+from app.infrastructure.database.pooled_sqlite_config import PooledSQLiteConfig
 
 
 @dataclass
@@ -11,7 +12,7 @@ class DatabaseConfig:
 
     connections: Dict[str, Dict[str, Any]] = field(
         default_factory=lambda: {
-            "sqlite": SQLiteConfig(
+            "sqlite": PooledSQLiteConfig(
                 driver="sqlite",
                 url=value(env("DB_URL", "sqlite+aiosqlite:///storage/keera.db")),
                 database=value(env("DB_DATABASE", "storage/keera.db")),
