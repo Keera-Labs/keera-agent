@@ -32,7 +32,8 @@ class StatuslineSettingsWriteAction:
 
     def execute(self) -> bool:
         url = f"{Config.get('fastapi.app_url')}{REPORT_PATH}"
-        command = shlex.join([sys.executable, str(STATUSLINE_SCRIPT), url])
+        state_dir = str(self.path.parent / "usage-reports")
+        command = shlex.join([sys.executable, str(STATUSLINE_SCRIPT), url, state_dir])
         desired = {"statusLine": {"type": "command", "command": command, "padding": 0}}
 
         try:

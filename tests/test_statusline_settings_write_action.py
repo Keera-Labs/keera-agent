@@ -38,6 +38,7 @@ class TestStatuslineSettingsWriteAction(TestCase):
                 sys.executable,
                 str(STATUSLINE_SCRIPT),
                 "http://example.test:4545/api/agent-usage-reports",
+                str(self.path.parent / "usage-reports"),
             ],
         )
 

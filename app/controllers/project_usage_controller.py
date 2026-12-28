@@ -14,7 +14,9 @@ async def show(project_id: int) -> ProjectUsageResource:
     project = await Project.find_or_fail(project_id)
     # Transcripts can be large; parse them off the event loop.
     config_dir = await project_config_dir(project)
-    agent_ids = [agent.id for agent in await Agent.where("project_id", project.id).get()]
+    agent_ids = [
+        agent.id for agent in await Agent.where("project_id", project.id).select("id").get()
+    ]
     usage = await asyncio.to_thread(_token_usage, project.id, project.path, config_dir, agent_ids)
     reports = (
         await AgentUsageReport.where_in("agent_id", agent_ids).order_by("updated_at", "desc").get()

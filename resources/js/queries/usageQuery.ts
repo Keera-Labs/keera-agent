@@ -3,6 +3,8 @@ import { toValue, type MaybeRefOrGetter } from 'vue'
 import { useRefetchInterval } from '@/composables/useRefetchInterval'
 
 export const PROJECT_USAGE_QUERY_KEY = ['project-usage']
+export const USAGE_POLL_MS = 1000 * 30
+const USAGE_STALE_MS = 1000 * 25
 
 export interface TokenUsage {
     input: number
@@ -65,9 +67,9 @@ export function useProjectUsage(projectIdSource: MaybeRefOrGetter<number | null 
         key: () => [...PROJECT_USAGE_QUERY_KEY, projectId() ?? 0],
         query: () => fetchProjectUsage(projectId()!),
         enabled,
-        staleTime: 1000 * 15,
+        staleTime: USAGE_STALE_MS,
     })
-    useRefetchInterval(query.refetch, 1000 * 30, enabled)
+    useRefetchInterval(query.refresh, USAGE_POLL_MS, enabled)
 
     return { usage: query.data }
 }

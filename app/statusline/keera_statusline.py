@@ -2,11 +2,12 @@
 
 A statusLine set with --settings replaces the user's own for that session, so this
 script chains to it: the user's statusline gets the same stdin and its output is
-printed unchanged. In parallel it forwards the plan-limit and context usage to Keera.
+printed unchanged. In parallel it forwards the plan-limit and context usage to Keera
+whenever they differ from the last report Keera accepted.
 Claude Code runs this on every refresh, so it must stay fast and never fail.
 Stdlib only: it runs under Keera's interpreter but outside the app.
 
-Usage: python keera_statusline.py <report url>
+Usage: python keera_statusline.py <report url> <state dir>
 """
 
 import json
@@ -80,18 +81,34 @@ def summary(payload: dict) -> str:
     return " · ".join(parts)
 
 
-def _report(url: str | None, payload: dict) -> None:
+def _read_text(path: str) -> str | None:
+    try:
+        with open(path) as handle:
+            return handle.read()
+    except (OSError, ValueError):
+        return None
+
+
+def _report(url: str | None, state_dir: str | None, payload: dict) -> None:
     agent_id = os.environ.get(AGENT_ID_ENV, "")
     if not url or not agent_id.isdigit():
         return
+    body = json.dumps(report_body(int(agent_id), payload))
+    accepted_path = os.path.join(state_dir, f"{agent_id}.json") if state_dir else None
+    if accepted_path and _read_text(accepted_path) == body:
+        return
     request = urllib.request.Request(
         url,
-        data=json.dumps(report_body(int(agent_id), payload)).encode(),
+        data=body.encode(),
         headers={"Content-Type": "application/json"},
         method="POST",
     )
     try:
         urllib.request.urlopen(request, timeout=REPORT_TIMEOUT).close()
+        if accepted_path:
+            os.makedirs(state_dir, exist_ok=True)
+            with open(accepted_path, "w") as handle:
+                handle.write(body)
     except Exception:
         pass
 
@@ -119,9 +136,8 @@ def main(argv: list[str]) -> None:
     if not isinstance(payload, dict):
         payload = {}
 
-    reporter = threading.Thread(
-        target=_report, args=(argv[1] if len(argv) > 1 else None, payload), daemon=True
-    )
+    url, state_dir = (argv[1:3] + [None, None])[:2]
+    reporter = threading.Thread(target=_report, args=(url, state_dir, payload), daemon=True)
     reporter.start()
     output = _chain(raw, payload)
     sys.stdout.write(output if output.strip() else summary(payload))
