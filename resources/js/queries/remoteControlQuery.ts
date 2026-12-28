@@ -1,5 +1,6 @@
 import { useHttp } from '@inertiajs/vue3'
 import { useQuery } from '@pinia/colada'
+import { extractHttpError as extractError } from '@/utils/httpError'
 
 export const REMOTE_CONTROL_URL = '/api/settings/remote-control'
 export const REMOTE_CONTROL_QUERY_KEY = ['settings', 'remote-control']
@@ -14,17 +15,6 @@ interface RemoteControlResponse {
         attributes?: RemoteControlSetting
     }
     error?: string
-}
-
-function extractError(err: unknown, fallback: string): string {
-    if (err instanceof Error && err.message) return err.message
-    if (!err || typeof err !== 'object') return fallback
-    const record = err as Record<string, unknown>
-    if (typeof record.error === 'string' && record.error.trim()) return record.error
-    const response = record.response as Record<string, unknown> | undefined
-    const data = response?.data as Record<string, unknown> | undefined
-    if (typeof data?.error === 'string' && data.error.trim()) return data.error
-    return fallback
 }
 
 export async function saveRemoteControl(enabled: boolean): Promise<RemoteControlSetting> {
