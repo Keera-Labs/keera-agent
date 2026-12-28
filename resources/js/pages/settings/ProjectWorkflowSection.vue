@@ -1,7 +1,11 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { useSettingsForm } from '@/composables/useSettingsForm'
 import type { SettingsScope, SettingsSectionDefinition } from '@/pages/settings/registry'
 import {
+    cloneWorkflowSteps as cloneSteps,
+    formatWorkflowSummary as flowSummary,
+    insertWorkflowStep,
     useProjectTaskRules,
     useProjectWorkflow,
     useWorkflowMutations,
@@ -9,7 +13,7 @@ import {
     type Workflow,
     type WorkflowStep,
 } from '@/queries/workflowsQuery'
-import { type SettingsFormSaveState, useSettingsFormStore } from '@/stores/settingsFormStore'
+import type { SettingsFormSaveState } from '@/stores/settingsFormStore'
 import type { Project } from '@/types/type'
 
 const props = defineProps<{
@@ -56,7 +60,6 @@ const { projectWorkflow, isLoading } = useProjectWorkflow(projectId)
 const { taskRules } = useProjectTaskRules(projectId)
 const { updateProjectWorkflow, resetProjectWorkflow, updateProjectTaskRules } =
     useWorkflowMutations()
-const formStore = useSettingsFormStore()
 
 const draftMode = ref<'global' | 'custom'>('global')
 const draftWorkflowId = ref<number | null>(null)
@@ -67,16 +70,6 @@ const taskRulesInitialized = ref(false)
 const saveState = ref<SettingsFormSaveState>('idle')
 const error = ref('')
 const resetting = ref(false)
-
-function cloneSteps(steps: WorkflowStep[]): WorkflowStep[] {
-    return steps.map(step => ({
-        id: step.id,
-        name: step.name,
-        role: step.role,
-        pass_condition: step.pass_condition,
-        fail_action: step.fail_action ?? null,
-    }))
-}
 
 function syncWorkflowDraft() {
     const resolved = projectWorkflow.value
@@ -155,10 +148,6 @@ const taskRulesDirty = computed(() => {
 
 const dirty = computed(() => workflowDirty.value || taskRulesDirty.value)
 
-function flowSummary(steps: WorkflowStep[]): string {
-    return steps.map(step => step.name).join(' → ')
-}
-
 function stepRuleText(step: WorkflowStep): string {
     return `Done when ${step.pass_condition}${step.fail_action ? `. If not, ${step.fail_action}.` : '.'}`
 }
@@ -178,14 +167,11 @@ function selectGlobalWorkflow(workflow: Workflow) {
 }
 
 function addLibraryStep(template: WorkflowStep) {
-    const next = [...draftCustomSteps.value]
-    const insertAt =
-        next.length > 0 && next[next.length - 1].role === 'You' ? next.length - 1 : next.length
-    next.splice(insertAt, 0, {
+    const { steps } = insertWorkflowStep(draftCustomSteps.value, {
         ...template,
-        id: `${template.id}-${next.length + 1}`,
+        id: `${template.id}-${draftCustomSteps.value.length + 1}`,
     })
-    draftCustomSteps.value = next
+    draftCustomSteps.value = steps
 }
 
 function removeCustomStep(index: number) {
@@ -249,21 +235,13 @@ function discard() {
     syncTaskRulesDraft()
 }
 
-let unregister: (() => void) | null = null
-
-onMounted(() => {
-    unregister = formStore.register({
-        id: 'workflows-project',
-        dirty: () => dirty.value,
-        saveState: () => saveState.value,
-        error: () => error.value,
-        save,
-        discard,
-    })
-})
-
-onBeforeUnmount(() => {
-    unregister?.()
+useSettingsForm({
+    id: 'workflows-project',
+    dirty: () => dirty.value,
+    saveState: () => saveState.value,
+    error: () => error.value,
+    save,
+    discard,
 })
 </script>
 

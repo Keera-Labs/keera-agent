@@ -3,6 +3,7 @@ import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 import { useRefetchInterval } from '@/composables/useRefetchInterval'
 import { sidebarSocketConnected } from '@/composables/sidebarSocketStatus'
 import { AGENT_SUMMARIES_QUERY_KEY } from '@/queries/agentSummariesQuery'
+import { asUtc } from '@/utils/relativeTime'
 
 export const AGENT_QUESTIONS_QUERY_KEY = ['agent-questions']
 const INBOX_QUERY_KEY = [...AGENT_QUESTIONS_QUERY_KEY, 'inbox']
@@ -50,11 +51,8 @@ interface AgentQuestionResource {
     attributes: Omit<AgentQuestion, 'id'>
 }
 
-const NAIVE_TIMESTAMP = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(\.\d+)?$/
-
 export function utcTimestamp(value: string | null): string | null {
-    if (!value || !NAIVE_TIMESTAMP.test(value)) return value
-    return `${value.replace(' ', 'T')}Z`
+    return asUtc(value)
 }
 
 function fromResource({ id, attributes }: AgentQuestionResource): AgentQuestion {

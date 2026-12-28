@@ -4,6 +4,7 @@ from fastapi_startkit.masoniteorm.testing import DatabaseTransaction
 from app.actions.agent_delete_action import AgentDeleteAction
 from app.actions.agent_question_action import settle_pending_questions
 from app.actions.agent_status_action import notify_agent_status
+from app.domain.agents.queues import background_queue
 from app.events.sidebar_events import (
     SIDEBAR_CHANGED_EVENT,
     SidebarScope,
@@ -41,6 +42,7 @@ class TestSidebarEvents(TestCase, DatabaseTransaction):
 
     async def test_broadcast_publishes_project_on_the_scope_channel(self):
         await broadcast_sidebar_changed(SidebarScope.AGENTS, 7)
+        await background_queue.drain()
 
         self.assertEqual(
             self.reverb.broadcasts,
@@ -51,6 +53,7 @@ class TestSidebarEvents(TestCase, DatabaseTransaction):
         agent = await AgentFactory.new().create(project_id=self.project.id, status="running")
 
         await notify_agent_status(agent, "waiting")
+        await background_queue.drain()
 
         self.assertIn("sidebar-agents", self.channels())
 
@@ -58,6 +61,7 @@ class TestSidebarEvents(TestCase, DatabaseTransaction):
         agent = await AgentFactory.new().create(project_id=None, status="running")
 
         await notify_agent_status(agent, "idle")
+        await background_queue.drain()
 
         self.assertIn("sidebar-engineering-manager", self.channels())
 
@@ -76,6 +80,7 @@ class TestSidebarEvents(TestCase, DatabaseTransaction):
         )
 
         await settle_pending_questions(agent.id)
+        await background_queue.drain()
 
         self.assertIn("sidebar-inbox", self.channels())
 
@@ -87,6 +92,7 @@ class TestSidebarEvents(TestCase, DatabaseTransaction):
             json={"hook_event_name": "PostToolUse", "tool_name": "Bash", "cwd": "/tmp/x"},
             headers={"X-Keera-Agent-Id": str(agent.id)},
         )
+        await background_queue.drain()
 
         response.assert_ok()
         self.assertNotIn("sidebar-inbox", self.channels())
@@ -105,6 +111,7 @@ class TestSidebarEvents(TestCase, DatabaseTransaction):
             },
             headers={"X-Keera-Agent-Id": str(agent.id)},
         )
+        await background_queue.drain()
 
         response.assert_ok()
         self.assertIn("sidebar-inbox", self.channels())

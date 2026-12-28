@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { cancelBtnClass, inputClass, submitBtnClass } from '@/components/ui/styles'
-import Icon from './Icon.vue'
+import Icon from '@/components/ui/Icon.vue'
 import type { Command } from './types'
 import { vFocus } from './vFocus'
 

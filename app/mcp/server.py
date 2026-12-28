@@ -2,7 +2,6 @@ import contextlib
 import contextvars
 import json
 import logging
-import os
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
@@ -12,6 +11,7 @@ from fastapi_startkit.mcp.protocol import Protocol
 
 from app.constant.task_status import ACTIVE_STATUSES, canonical_status
 from app.domain.plugins.repositories.project_plugin_repository import ProjectPluginRepository
+from app.domain.projects.repositories.project_repository import ProjectRepository
 from app.mcp.browser_tools import BROWSER_TOOLS
 from app.mcp.tools import KEERA_TOOLS
 from app.services.relay_identity import (
@@ -20,6 +20,7 @@ from app.services.relay_identity import (
     acting_as,
     resolve_caller,
 )
+from app.utils.json_utils import parse_json_list
 
 logger = logging.getLogger("keera.mcp")
 
@@ -42,13 +43,9 @@ async def _resolve_project_plugin_overrides(
 ) -> dict[str, bool] | None:
     project_id: int | None = None
     if project_path:
-        from app.models.Project import Project
-
-        expanded = os.path.expanduser(project_path).rstrip("/")
-        for project in await Project.all():
-            if os.path.expanduser(project.path).rstrip("/") == expanded:
-                project_id = int(project.id)
-                break
+        project = await ProjectRepository().find_by_path(project_path)
+        if project is not None:
+            project_id = int(project.id)
 
     if project_id is None and caller.agent is not None and caller.agent.project_id is not None:
         project_id = int(caller.agent.project_id)
@@ -66,18 +63,10 @@ class ActiveTasksResource(Resource):
     mime_type = "text/plain"
 
     async def read(self, **kwargs) -> str:
-        from app.models.Project import Project
         from app.models.Task import Task
 
         project_path = kwargs.get("project_path")
-        project = None
-        if project_path:
-            expanded = os.path.expanduser(project_path).rstrip("/")
-            projects = await Project.all()
-            for p in projects:
-                if os.path.expanduser(p.path).rstrip("/") == expanded:
-                    project = p
-                    break
+        project = await ProjectRepository().find_by_path(project_path) if project_path else None
 
         if not project:
             return "No project found. Set the X-Project-Path header to your project directory."
@@ -93,17 +82,11 @@ class ActiveTasksResource(Resource):
         if not tasks:
             return f"No pending, in-progress or in-review tasks for project '{project.name}'."
 
-        def _load(v):
-            try:
-                return json.loads(v) if v else []
-            except (ValueError, TypeError):
-                return []
-
         lines = [f"Active tasks for '{project.name}':", ""]
         for t in tasks:
             status_label = "[ ]" if canonical_status(t.status) == "created" else "[→]"
             lines.append(f"{status_label} #{t.id} {t.title or t.body}  ({t.priority or 'medium'})")
-            for c in _load(t.acceptance_criteria):
+            for c in parse_json_list(t.acceptance_criteria):
                 lines.append(f"     • {c}")
         return "\n".join(lines)
 

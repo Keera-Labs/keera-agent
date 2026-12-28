@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { usePage } from '@inertiajs/vue3'
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, reactive, ref, watch } from 'vue'
+import { useSettingsForm } from '@/composables/useSettingsForm'
 import type { SettingsScope, SettingsSectionDefinition } from '@/pages/settings/registry'
 import useAllProjects from '@/queries/allProjectsQuery'
 import { type AgentTemplatePayload, useScopedAgentTemplates } from '@/queries/agentTemplatesQuery'
 import { useScopedPermissions } from '@/queries/permissionsQuery'
 import { useAppLayoutStore } from '@/stores/appLayoutStore'
-import { type SettingsFormSaveState, useSettingsFormStore } from '@/stores/settingsFormStore'
+import type { SettingsFormSaveState } from '@/stores/settingsFormStore'
 import type { AgentTemplate, TemplateComplexity } from '@/types/agent'
 import type { Project } from '@/types/type'
 import DefaultPermissionsSubsection from './agents/DefaultPermissionsSubsection.vue'
@@ -30,7 +31,6 @@ const props = defineProps<{
 
 const page = usePage<{ projects?: Project[] }>()
 const layout = useAppLayoutStore()
-const formStore = useSettingsFormStore()
 const allProjects = useAllProjects(true)
 
 const projects = computed<Project[]>(() =>
@@ -502,21 +502,13 @@ function discardChanges() {
     permDeny.value = [...permissions.value.deny]
 }
 
-let unregisterForm: (() => void) | null = null
-
-onMounted(() => {
-    unregisterForm = formStore.register({
-        id: 'agents-section',
-        dirty: () => isDirty.value,
-        saveState: () => saveState.value,
-        error: () => errorMessage.value,
-        save: saveChanges,
-        discard: discardChanges,
-    })
-})
-
-onBeforeUnmount(() => {
-    unregisterForm?.()
+useSettingsForm({
+    id: 'agents-section',
+    dirty: () => isDirty.value,
+    saveState: () => saveState.value,
+    error: () => errorMessage.value,
+    save: saveChanges,
+    discard: discardChanges,
 })
 </script>
 

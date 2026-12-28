@@ -4,7 +4,7 @@ import { useCommandCrud } from '@/composables/useCommandCrud'
 import { useCommands } from '@/queries/commandQuery'
 import CommandForm from './CommandForm.vue'
 import CommandRow from './CommandRow.vue'
-import Icon from './Icon.vue'
+import Icon from '@/components/ui/Icon.vue'
 import type { Command } from './types'
 
 const props = defineProps<{ projectId: number }>()

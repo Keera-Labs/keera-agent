@@ -4,6 +4,7 @@ from fastapi_startkit.application import app
 from fastapi_startkit.masoniteorm.testing import DatabaseTransaction
 
 from app.actions import agent_question_answer_action
+from app.domain.agents.queues import background_queue
 from app.models.Agent import Agent
 from app.models.AgentQuestion import AgentQuestion
 from databases.factories.agent_factory import AgentFactory
@@ -108,6 +109,7 @@ class TestAgentQuestionInbox(TestCase, DatabaseTransaction):
     async def _hook(self, payload: dict, agent: Agent | None = None):
         headers = {"X-Keera-Agent-Id": str((agent or self.agent).id)}
         response = await self.post(HOOK_URL, json=payload, headers=headers)
+        await background_queue.drain()
         response.assert_ok()
 
     async def _inbox(self, status: str = "pending") -> list[dict]:
@@ -291,6 +293,7 @@ class TestAgentQuestionInbox(TestCase, DatabaseTransaction):
             json={"session_id": SESSION_ID, "cwd": "/tmp/somewhere", "hook_event_name": "Stop"},
             headers={"X-Keera-Agent-Id": str(self.agent.id)},
         )
+        await background_queue.drain()
 
         response.assert_ok()
         self.assertEqual(await self._inbox(), [])

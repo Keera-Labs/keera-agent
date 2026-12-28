@@ -3,6 +3,9 @@ import { useMutation, useQuery, useQueryCache } from '@pinia/colada'
 import { computed } from 'vue'
 import { canonicalizeOverrides, sanitizeOverrides } from '@/keybindings/catalog'
 import { useKeybindingsStore } from '@/stores/keybindingsStore'
+import { extractServerError } from '@/utils/httpError'
+
+export { extractServerError }
 
 export const KEYBINDINGS_QUERY_KEY = ['settings', 'keybindings'] as const
 export const KEYBINDINGS_API_URL = '/api/settings/keybindings'
@@ -21,46 +24,6 @@ export interface KeybindingsUpdatePayload {
 function normalizeOverrides(payload: KeybindingsResponse | null | undefined): Record<string, string> {
     const raw = payload?.data?.overrides ?? payload?.overrides ?? {}
     return canonicalizeOverrides(sanitizeOverrides(raw))
-}
-
-function extractMessageFromObject(record: Record<string, unknown>): string | null {
-    if (typeof record.error === 'string' && record.error.trim()) return record.error
-    const errors = record.errors
-    if (errors && typeof errors === 'object') {
-        for (const value of Object.values(errors as Record<string, unknown>)) {
-            if (typeof value === 'string' && value.trim()) return value
-            if (Array.isArray(value) && typeof value[0] === 'string' && value[0].trim()) {
-                return value[0]
-            }
-        }
-    }
-    if (Array.isArray(record.detail) && record.detail.length > 0) {
-        const first = record.detail[0] as Record<string, unknown> | undefined
-        if (typeof first?.msg === 'string' && first.msg.trim()) return first.msg
-    }
-    if (typeof record.detail === 'string' && record.detail.trim()) return record.detail
-    return null
-}
-
-export function extractServerError(err: unknown): string | null {
-    if (!err || typeof err !== 'object') return null
-    const record = err as Record<string, unknown>
-    const direct = extractMessageFromObject(record)
-    if (direct) return direct
-    const response = record.response as Record<string, unknown> | undefined
-    const rawData = response?.data
-    if (typeof rawData === 'string') {
-        try {
-            const parsed = JSON.parse(rawData) as Record<string, unknown>
-            return extractMessageFromObject(parsed)
-        } catch {
-            return null
-        }
-    }
-    if (rawData && typeof rawData === 'object') {
-        return extractMessageFromObject(rawData as Record<string, unknown>)
-    }
-    return null
 }
 
 export function useKeybindingsQuery() {

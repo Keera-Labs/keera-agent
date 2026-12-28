@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
+import { useSettingsForm } from '@/composables/useSettingsForm'
 import {
     type GeneralSettings,
     type IdleStopOption,
@@ -9,7 +10,7 @@ import {
     type OnLaunchOption,
     useGeneralSettings,
 } from '@/queries/generalSettingsQuery'
-import { type SettingsFormSaveState, useSettingsFormStore } from '@/stores/settingsFormStore'
+import type { SettingsFormSaveState } from '@/stores/settingsFormStore'
 
 const LAUNCH_OPTIONS: { value: OnLaunchOption; label: string }[] = [
     { value: 'last_workspace', label: 'Last workspace' },
@@ -39,7 +40,6 @@ const NOTIFY_OPTIONS: { key: keyof NotifyOnSettings; label: string }[] = [
 
 const { settings, save, exportSettings, importSettings, resetSettings, importing, resetting } =
     useGeneralSettings()
-const formStore = useSettingsFormStore()
 
 const draft = reactive<Omit<GeneralSettings, 'app_version'>>({
     on_launch: settings.value.on_launch,
@@ -217,21 +217,13 @@ async function handleConfirmReset() {
     }
 }
 
-let unregister: (() => void) | null = null
-
-onMounted(() => {
-    unregister = formStore.register({
-        id: 'general',
-        dirty: () => isDirty.value,
-        saveState: () => saveState.value,
-        error: () => saveError.value,
-        save: saveChanges,
-        discard: discardChanges,
-    })
-})
-
-onBeforeUnmount(() => {
-    unregister?.()
+useSettingsForm({
+    id: 'general',
+    dirty: () => isDirty.value,
+    saveState: () => saveState.value,
+    error: () => saveError.value,
+    save: saveChanges,
+    discard: discardChanges,
 })
 </script>
 

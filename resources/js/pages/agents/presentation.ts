@@ -1,9 +1,7 @@
-import { agentColor } from '@/utils/agentColor'
-import { AGENT_TYPE_COLORS, AGENT_TYPE_LABELS } from '@/types/agent'
+import { agentAvatarColor as resolveAgentAvatarColor } from '@/utils/agentColor'
+import { AGENT_TYPE_LABELS } from '@/types/agent'
 import type { ProjectAgent } from '@/queries/agentQuery'
 
-// Shown wherever the backend doesn't yet expose a value (runtime, usage, branch).
-// Never fabricate a number — a placeholder reads as "unknown", a made-up figure lies.
 export const PLACEHOLDER = '—'
 
 export function agentInitials(name: string): string {
@@ -11,7 +9,7 @@ export function agentInitials(name: string): string {
 }
 
 export function agentAvatarColor(agent: ProjectAgent): string {
-    return AGENT_TYPE_COLORS[agent.agent_type] ?? agentColor(agent.name)
+    return resolveAgentAvatarColor(agent.name, agent.agent_type)
 }
 
 export function agentRoleLabel(agent: ProjectAgent): string {

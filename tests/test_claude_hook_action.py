@@ -157,6 +157,33 @@ class TestClaudeHookAction(TestCase):
         self.assertIn(user_group, pre_tool_use)
         self.assertEqual(len(pre_tool_use), 2)
 
+    async def test_keera_hooks_give_up_after_five_seconds(self):
+        ClaudeHookAction.prepare(self.dir).execute()
+
+        hooks = [h for groups in self._read()["hooks"].values() for g in groups for h in g["hooks"]]
+        self.assertEqual({hook["timeout"] for hook in hooks}, {5})
+
+    async def test_adds_the_timeout_without_touching_user_hooks(self):
+        user_command = {"type": "command", "command": "lint.sh"}
+        user_http = {"type": "http", "url": "http://127.0.0.1:9000/notify", "timeout": 30}
+        self._write(
+            {
+                "hooks": {
+                    "UserPromptSubmit": [
+                        {"hooks": [{"type": "http", "url": f"{BASE}/api/agent-hook-events"}]},
+                        {"hooks": [user_command, user_http]},
+                    ]
+                }
+            }
+        )
+
+        self.assertTrue(ClaudeHookAction.prepare(self.dir).execute())
+
+        groups = self._read()["hooks"]["UserPromptSubmit"]
+        self.assertEqual(groups[0]["hooks"][0]["timeout"], 5)
+        self.assertEqual(groups[1]["hooks"], [user_command, user_http])
+        self.assertFalse(ClaudeHookAction.prepare(self.dir).execute())
+
     def test_agent_env_carries_agent_id(self):
         env = agent_env(42)
         self.assertEqual(env[AGENT_ID_ENV], "42")

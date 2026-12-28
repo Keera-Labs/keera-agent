@@ -6,6 +6,7 @@
           {
             "type": "http",
             "url": "http://127.0.0.1:4545/api/claude-stopped",
+            "timeout": 5,
             "headers": {
               "X-Keera-Agent-Id": "$KEERA_AGENT_ID"
             },
@@ -22,6 +23,7 @@
           {
             "type": "http",
             "url": "http://127.0.0.1:4545/api/agent-hook-events",
+            "timeout": 5,
             "headers": {
               "X-Keera-Agent-Id": "$KEERA_AGENT_ID"
             },
@@ -39,6 +41,7 @@
           {
             "type": "http",
             "url": "http://127.0.0.1:4545/api/agent-hook-events",
+            "timeout": 5,
             "headers": {
               "X-Keera-Agent-Id": "$KEERA_AGENT_ID"
             },
@@ -55,6 +58,7 @@
           {
             "type": "http",
             "url": "http://127.0.0.1:4545/api/agent-hook-events",
+            "timeout": 5,
             "headers": {
               "X-Keera-Agent-Id": "$KEERA_AGENT_ID"
             },
@@ -71,6 +75,7 @@
           {
             "type": "http",
             "url": "http://127.0.0.1:4545/api/agent-hook-events",
+            "timeout": 5,
             "headers": {
               "X-Keera-Agent-Id": "$KEERA_AGENT_ID"
             },
@@ -88,6 +93,7 @@
           {
             "type": "http",
             "url": "http://127.0.0.1:4545/api/agent-hook-events",
+            "timeout": 5,
             "headers": {
               "X-Keera-Agent-Id": "$KEERA_AGENT_ID"
             },

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { usePage } from '@inertiajs/vue3'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
+import { useSettingsForm } from '@/composables/useSettingsForm'
 import {
     useGlobalSettings,
     useOpenSettingsDirectory,
@@ -8,7 +9,7 @@ import {
 } from '@/queries/globalSettingsQuery'
 import { useAppLayoutStore } from '@/stores/appLayoutStore'
 import { useRemoteControlSettingsStore } from '@/stores/remoteControlSettingsStore'
-import { type SettingsFormSaveState, useSettingsFormStore } from '@/stores/settingsFormStore'
+import type { SettingsFormSaveState } from '@/stores/settingsFormStore'
 import type {
     AIProvider,
     Complexity,
@@ -81,7 +82,6 @@ const PROVIDER_META: Record<string, ProviderMeta> = {
 
 const page = usePage<{ global_settings?: GlobalSettings }>()
 const layout = useAppLayoutStore()
-const formStore = useSettingsFormStore()
 const remoteControl = useRemoteControlSettingsStore()
 
 const settingsQuery = useGlobalSettings()
@@ -404,22 +404,17 @@ function discardChanges() {
     saveState.value = 'idle'
 }
 
-let unregisterForm: (() => void) | null = null
-
 onMounted(() => {
     void remoteControl.refresh()
-    unregisterForm = formStore.register({
-        id: 'ai-models',
-        dirty: () => isDirty.value,
-        saveState: () => saveState.value,
-        error: () => error.value,
-        save: saveChanges,
-        discard: discardChanges,
-    })
 })
 
-onBeforeUnmount(() => {
-    unregisterForm?.()
+useSettingsForm({
+    id: 'ai-models',
+    dirty: () => isDirty.value,
+    saveState: () => saveState.value,
+    error: () => error.value,
+    save: saveChanges,
+    discard: discardChanges,
 })
 </script>
 

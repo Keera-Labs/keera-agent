@@ -8,6 +8,7 @@ from app.domain.agents.actions.engineering_manager_provision_action import (
     EngineeringManagerProvisionAction,
 )
 from app.domain.agents.constants.engineering_manager import ENGINEERING_MANAGER_AGENT_TYPE
+from app.domain.agents.queues import background_queue
 from app.models.Agent import Agent
 from tests.test_case import TestCase
 
@@ -187,6 +188,7 @@ class TestEngineeringManagerController(TestCase):
             headers={"X-Keera-Agent-Id": str(agent_id)},
             json={"hook_event_name": "UserPromptSubmit", "cwd": "/tmp"},
         )
+        await background_queue.drain()
         self.assertEqual(hook_res.status_code, 200)
 
         after_start = (await self.get(URL)).json()["data"]["attributes"]
@@ -197,6 +199,7 @@ class TestEngineeringManagerController(TestCase):
             headers={"X-Keera-Agent-Id": str(agent_id)},
             json={"cwd": "/tmp"},
         )
+        await background_queue.drain()
         self.assertEqual(stop_res.status_code, 200)
 
         await asyncio.sleep(0.05)

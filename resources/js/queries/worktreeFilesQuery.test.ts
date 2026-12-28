@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fetchWorktreeFiles, saveWorktreeFiles } from './worktreeFilesQuery'
+import { mockHttp } from '@/utils/mockHttp'
 
 const respond = (status: number, body: unknown) =>
     Promise.resolve({ ok: status < 400, status, json: async () => body } as Response)
@@ -8,14 +9,14 @@ afterEach(() => vi.unstubAllGlobals())
 
 describe('worktreeFilesQuery', () => {
     it('reads the paths from the resource document', async () => {
-        vi.stubGlobal('fetch', vi.fn(() => respond(200, { data: { paths: ['.env'] } })))
+        mockHttp(vi.fn(() => respond(200, { data: { paths: ['.env'] } })))
 
         expect(await fetchWorktreeFiles(7)).toEqual(['.env'])
         expect(vi.mocked(fetch).mock.calls[0][0]).toBe('/api/projects/7/worktree-files')
     })
 
     it('saves the paths with PUT and returns the stored list', async () => {
-        vi.stubGlobal('fetch', vi.fn(() => respond(200, { data: { paths: ['.env', 'storage'] } })))
+        mockHttp(vi.fn(() => respond(200, { data: { paths: ['.env', 'storage'] } })))
 
         expect(await saveWorktreeFiles(7, ['.env', 'storage'])).toEqual(['.env', 'storage'])
         expect(vi.mocked(fetch).mock.calls[0][1]).toMatchObject({
@@ -25,7 +26,7 @@ describe('worktreeFilesQuery', () => {
     })
 
     it.each(['/etc/passwd', '../x', '~/x'])('surfaces the validation message naming %s', async path => {
-        vi.stubGlobal('fetch', vi.fn(() => respond(422, {
+        mockHttp(vi.fn(() => respond(422, {
             errors: { paths: [`Value error, '${path}' must be a path relative to the project root`] },
         })))
 
@@ -35,13 +36,13 @@ describe('worktreeFilesQuery', () => {
     })
 
     it('falls back to a generic message for an empty errors document', async () => {
-        vi.stubGlobal('fetch', vi.fn(() => respond(422, { errors: {} })))
+        mockHttp(vi.fn(() => respond(422, { errors: {} })))
 
         await expect(saveWorktreeFiles(7, [])).rejects.toThrow('Failed to save worktree files')
     })
 
     it('falls back to a generic message for other failures', async () => {
-        vi.stubGlobal('fetch', vi.fn(() => respond(500, null)))
+        mockHttp(vi.fn(() => respond(500, null)))
 
         await expect(saveWorktreeFiles(7, [])).rejects.toThrow('Failed to save worktree files')
     })

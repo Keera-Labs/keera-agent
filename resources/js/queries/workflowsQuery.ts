@@ -197,6 +197,30 @@ function extractServerError(err: unknown): string | null {
     return null
 }
 
+export function cloneWorkflowSteps(steps: WorkflowStep[]): WorkflowStep[] {
+    return steps.map(step => ({
+        id: step.id,
+        name: step.name,
+        role: step.role,
+        pass_condition: step.pass_condition,
+        fail_action: step.fail_action ?? null,
+    }))
+}
+
+export function formatWorkflowSummary(steps: WorkflowStep[]): string {
+    return steps.map(step => step.name).join(' → ')
+}
+
+export function insertWorkflowStep(
+    steps: WorkflowStep[],
+    step: WorkflowStep,
+): { steps: WorkflowStep[]; insertedAt: number } {
+    const next = [...steps]
+    const insertedAt = next.length > 0 && next[next.length - 1].role === 'You' ? next.length - 1 : next.length
+    next.splice(insertedAt, 0, step)
+    return { steps: next, insertedAt }
+}
+
 async function runWorkflowMutation<T>(
     execute: (options: { onError: (errors: Record<string, string>) => void }) => Promise<T>,
     fallbackMessage: string,

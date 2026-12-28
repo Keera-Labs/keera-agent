@@ -1,13 +1,17 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { useSettingsForm } from '@/composables/useSettingsForm'
 import type { SettingsScope, SettingsSectionDefinition } from '@/pages/settings/registry'
 import {
+    cloneWorkflowSteps as cloneSteps,
+    formatWorkflowSummary as flowSummary,
+    insertWorkflowStep,
     useWorkflowMutations,
     useWorkflows,
     type Workflow,
     type WorkflowStep,
 } from '@/queries/workflowsQuery'
-import { type SettingsFormSaveState, useSettingsFormStore } from '@/stores/settingsFormStore'
+import type { SettingsFormSaveState } from '@/stores/settingsFormStore'
 import type { Project } from '@/types/type'
 
 defineProps<{
@@ -29,7 +33,6 @@ interface WorkflowDraft {
 
 const { workflows, isLoading } = useWorkflows()
 const { createWorkflow, updateWorkflow, deleteWorkflow } = useWorkflowMutations()
-const formStore = useSettingsFormStore()
 
 const selectedId = ref<number | null>(null)
 const isCreatingNew = ref(false)
@@ -39,16 +42,6 @@ const error = ref('')
 const editingField = ref<{ index: number; field: 'pass_condition' | 'fail_action' } | null>(null)
 const expandedStepIndex = ref<number | null>(null)
 const openMenuIndex = ref<number | null>(null)
-
-function cloneSteps(steps: WorkflowStep[]): WorkflowStep[] {
-    return steps.map(step => ({
-        id: step.id,
-        name: step.name,
-        role: step.role,
-        pass_condition: step.pass_condition,
-        fail_action: step.fail_action ?? null,
-    }))
-}
 
 function draftFromWorkflow(workflow: Workflow): WorkflowDraft {
     return {
@@ -93,10 +86,6 @@ const dirty = computed(() => {
         JSON.stringify(draft.value.steps) !== JSON.stringify(cloneSteps(original.steps))
     )
 })
-
-function flowSummary(steps: WorkflowStep[]): string {
-    return steps.map(step => step.name).join(' → ')
-}
 
 function selectWorkflow(workflow: Workflow) {
     isCreatingNew.value = false
@@ -207,15 +196,9 @@ function addStep() {
         pass_condition: 'checks pass',
         fail_action: 'back to Build',
     }
-    const insertAt =
-        draft.value.steps.length > 0 &&
-        draft.value.steps[draft.value.steps.length - 1].role === 'You'
-            ? draft.value.steps.length - 1
-            : draft.value.steps.length
-    const next = [...draft.value.steps]
-    next.splice(insertAt, 0, nextStep)
-    draft.value.steps = next
-    expandedStepIndex.value = insertAt
+    const { steps, insertedAt } = insertWorkflowStep(draft.value.steps, nextStep)
+    draft.value.steps = steps
+    expandedStepIndex.value = insertedAt
 }
 
 function setAsDefault() {
@@ -287,21 +270,13 @@ function discard() {
     }
 }
 
-let unregister: (() => void) | null = null
-
-onMounted(() => {
-    unregister = formStore.register({
-        id: 'workflows-global',
-        dirty: () => dirty.value,
-        saveState: () => saveState.value,
-        error: () => error.value,
-        save,
-        discard,
-    })
-})
-
-onBeforeUnmount(() => {
-    unregister?.()
+useSettingsForm({
+    id: 'workflows-global',
+    dirty: () => dirty.value,
+    saveState: () => saveState.value,
+    error: () => error.value,
+    save,
+    discard,
 })
 </script>
 

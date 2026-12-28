@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import { applyTerminalFont } from '@/composables/useTerminalSessions'
 import { clampFontSize, fontStack, type FontFamilyId } from '@/editor/fonts'
+import type { SettingsFormSaveState } from '@/stores/settingsFormStore'
 
 export type OpenWith = 'keera' | 'vscode' | 'cursor' | 'zed' | 'jetbrains'
 export type DiffView = 'side' | 'inline'
@@ -88,7 +89,7 @@ export function monacoThemeFor(syntaxTheme: SyntaxTheme): 'github-light' | 'vs' 
     return 'github-light'
 }
 
-export type SaveState = 'idle' | 'saving' | 'saved' | 'error'
+export type SaveState = SettingsFormSaveState
 
 async function request(init?: RequestInit): Promise<EditorSettingsAttributes> {
     const res = await fetch(EDITOR_SETTINGS_URL, init)

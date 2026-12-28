@@ -19,7 +19,16 @@ class NullableBool(BaseCast):
         return self.get(value)
 
 
-class JsonDict(BaseCast):
+class JsonCast(BaseCast):
+    def set(self, value):
+        if value is None:
+            return None
+        if isinstance(value, str):
+            return value
+        return json.dumps(value)
+
+
+class JsonDict(JsonCast):
     def get(self, value):
         if value is None or value == "":
             return {}
@@ -32,10 +41,3 @@ class JsonDict(BaseCast):
                 return {}
             return parsed if isinstance(parsed, dict) else {}
         return {}
-
-    def set(self, value):
-        if value is None:
-            return None
-        if isinstance(value, str):
-            return value
-        return json.dumps(value)

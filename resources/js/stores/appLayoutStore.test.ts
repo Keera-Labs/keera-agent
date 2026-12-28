@@ -9,8 +9,10 @@ import { flushPromises } from '@vue/test-utils'
 import type { Project } from '@/types/type'
 import { useAppLayoutStore } from './appLayoutStore'
 import { useProjectStore } from './projectStore'
+import { mockHttp } from '@/utils/mockHttp'
 
-vi.mock('@inertiajs/vue3', () => ({
+vi.mock('@inertiajs/vue3', async importOriginal => ({
+    ...await importOriginal<typeof import('@inertiajs/vue3')>(),
     usePage: () => reactive({ component: 'Home', props: {} }),
     router: { visit: vi.fn() },
 }))
@@ -57,7 +59,7 @@ function setup() {
 }
 
 beforeEach(() => {
-    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve([]) })))
+    mockHttp(vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve([]) })))
     vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { cb(0); return 0 })
 })
 
@@ -129,7 +131,7 @@ describe('useAppLayoutStore', () => {
     })
 
     it('exposes the active project task total from the envelope', async () => {
-        vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve({
+        mockHttp(vi.fn((url: string) => Promise.resolve({
             ok: true,
             json: () => Promise.resolve(url === '/api/projects/7/tasks'
                 ? {
@@ -214,7 +216,7 @@ describe('agent status pushes', () => {
             close() {}
         })
         vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
-        vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve({
+        mockHttp(vi.fn((url: string) => Promise.resolve({
             ok: true,
             json: () => Promise.resolve(url === '/api/projects/9/agents'
                 ? { data: [{ type: 'agents', id: '3', attributes: { project_id: 9, name: 'PM', agent_type: 'pm', provider: 'claude' } }] }

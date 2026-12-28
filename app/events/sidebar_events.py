@@ -1,6 +1,9 @@
 from enum import StrEnum
+from functools import partial
 
 from fastapi_startkit.application import app
+
+from app.domain.agents.queues.background_queue import websocket_pushes
 
 SIDEBAR_CHANGED_EVENT = "changed"
 
@@ -18,12 +21,10 @@ class SidebarScope(StrEnum):
 
 
 async def broadcast_sidebar_changed(scope: SidebarScope, project_id: int | None = None) -> None:
-    await (
-        app()
-        .make("reverb.server")
-        .broadcast_to_channel(
-            scope.channel,
-            SIDEBAR_CHANGED_EVENT,
-            {"project_id": project_id},
-        )
+    broadcast = partial(
+        app().make("reverb.server").broadcast_to_channel,
+        scope.channel,
+        SIDEBAR_CHANGED_EVENT,
+        {"project_id": project_id},
     )
+    websocket_pushes.dispatch(broadcast, key=scope.channel, context=scope.channel)

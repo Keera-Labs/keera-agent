@@ -12,6 +12,7 @@ from app.actions.agent_message_send_action import AgentMessageSendAction
 from app.actions.claude_hook_action import AGENT_ID_ENV
 from app.actions.relay_delivery import deliver_pending_relay_messages
 from app.controllers.claude_hook_controller import _deliver_agent_relay_messages
+from app.domain.agents.queues import background_queue
 from app.models.AgentRelayMessage import AgentRelayMessage
 from app.terminal.manager import TerminalManager
 from app.terminal.readiness import claude_ready, mark_booting
@@ -434,6 +435,7 @@ class TestRelayDefersWhileUserTyping(TestCase, DatabaseTransaction):
             json={"hook_event_name": "UserPromptSubmit", "cwd": self.dir},
             headers={"X-Keera-Agent-Id": str(self.receiver.id)},
         )
+        await background_queue.drain()
         self.assertEqual(response.status_code, 200)
 
         expected_relay = (
