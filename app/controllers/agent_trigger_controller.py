@@ -1,6 +1,5 @@
 import asyncio
 import datetime
-import json
 import os
 import subprocess
 import time
@@ -25,7 +24,7 @@ from app.models.Project import Project
 from app.services.claude_config_dir import agent_config_dir, provider_config_env
 from app.services.gemini_cli import validate_gemini_cli
 from app.services.relay_identity import issue_agent_token
-from app.services.worktree_cleanup import cleanup_agent_worktree
+from app.services.worktree_cleanup import cleanup_agent_worktree, list_worktrees
 from app.services.worktree_files import copy_worktree_files
 from app.terminal.claude_monitor import make_claude_session_monitor
 from app.terminal.cli_supervisor import supervise_cli
@@ -177,19 +176,7 @@ def _create_agent_worktree(agent, cwd: str) -> str:
 
 
 def _registered_worktree_paths(cwd: str) -> set[str]:
-    result = subprocess.run(
-        ["git", "worktree", "list", "--porcelain"],
-        capture_output=True,
-        text=True,
-        cwd=cwd,
-    )
-    if result.returncode != 0:
-        return set()
-    return {
-        os.path.realpath(line[len("worktree ") :].strip())
-        for line in result.stdout.splitlines()
-        if line.startswith("worktree ")
-    }
+    return {os.path.realpath(wt.path) for wt in list_worktrees(cwd, include_main=True)}
 
 
 def _set_aside_unregistered_directory(path: str) -> None:
@@ -202,62 +189,17 @@ def _set_aside_unregistered_directory(path: str) -> None:
 
 
 def discover_worktree_path(cwd: str, branch_name: str) -> str | None:
-    """Return the real filesystem path of the worktree checked out on ``branch_name``.
-
-    Parses ``git worktree list --porcelain`` instead of reconstructing the path from a
-    convention, so an agent worktree registered at a non-default location is
-    still found. Returns None when no worktree has that branch checked out.
-    """
-    result = subprocess.run(
-        ["git", "worktree", "list", "--porcelain"],
-        capture_output=True,
-        text=True,
-        cwd=cwd,
-    )
-    if result.returncode != 0:
-        return None
-
-    current_path: str | None = None
-    for line in result.stdout.splitlines():
-        if line.startswith("worktree "):
-            current_path = line[len("worktree ") :].strip()
-        elif line.startswith("branch "):
-            ref = line[len("branch ") :].strip()
-            if ref == f"refs/heads/{branch_name}" or ref == branch_name:
-                return current_path
+    for wt in list_worktrees(cwd, include_main=True):
+        if wt.branch == branch_name:
+            return wt.path
     return None
 
 
 def discover_agent_worktree(cwd: str, agent_id: int) -> tuple[str, str] | None:
-    """Return ``(path, branch)`` for the agent's worktree, keyed on its path.
-
-    An agent's worktree lives at ``<cwd>/.claude/worktrees/agent-{id}``. Its
-    branch is not necessarily ``worktree-agent-{id}`` — the agent may have
-    committed its work on a differently named branch (e.g. ``task/1310-...``).
-    We therefore locate the worktree by its stable path and report the branch
-    git actually has checked out there, so callers adopt the real work instead
-    of a synthetic default name. Returns None when no such worktree exists, or
-    when it is in a detached-HEAD state (no branch to adopt).
-    """
-    result = subprocess.run(
-        ["git", "worktree", "list", "--porcelain"],
-        capture_output=True,
-        text=True,
-        cwd=cwd,
-    )
-    if result.returncode != 0:
-        return None
-
     target = os.path.realpath(os.path.join(cwd, ".claude", "worktrees", f"agent-{agent_id}"))
-    current_path: str | None = None
-    for line in result.stdout.splitlines():
-        if line.startswith("worktree "):
-            current_path = line[len("worktree ") :].strip()
-        elif line.startswith("branch ") and current_path is not None:
-            if os.path.realpath(current_path) == target:
-                ref = line[len("branch ") :].strip()
-                branch = ref[len("refs/heads/") :] if ref.startswith("refs/heads/") else ref
-                return current_path, branch
+    for wt in list_worktrees(cwd, include_main=True):
+        if wt.branch and os.path.realpath(wt.path) == target:
+            return wt.path, wt.branch
     return None
 
 
@@ -313,27 +255,15 @@ async def _spawn_headless_agent(agent, project, cwd: str, initial_message: str) 
 
     try:
         await asyncio.to_thread(validate_gemini_cli, agent.provider)
-    except RuntimeError as exc:
-        if await live_agent(agent.id).update(
-            {
-                "status": "needs_input",
-                "attention_kind": "permission",
-                "attention_prompt": str(exc),
-                "current_activity": str(exc),
-            }
-        ):
-            await notify_agent_status(agent, "needs_input", "permission")
-        return
-
-    try:
         await ensure_agent_worktree_base(agent, cwd)
-    except RepositoryNotReady as exc:
+    except (RuntimeError, RepositoryNotReady) as exc:
+        reason = exc.message if isinstance(exc, RepositoryNotReady) else str(exc)
         if await live_agent(agent.id).update(
             {
                 "status": "needs_input",
                 "attention_kind": "permission",
-                "attention_prompt": exc.message,
-                "current_activity": exc.message,
+                "attention_prompt": reason,
+                "current_activity": reason,
             }
         ):
             await notify_agent_status(agent, "needs_input", "permission")
@@ -407,12 +337,7 @@ async def _spawn_headless_agent(agent, project, cwd: str, initial_message: str) 
         return
 
     def _build_cmd_with_identity(a):
-        """Build claude command with agent identity injected into system prompt."""
-        suffix = (
-            f"\n\n## Your identity\nYour agent ID is {a.id}. "
-            f"When other agents ask you to report back, always use this ID as `sender_agent_id` in send_message_to_agent calls."
-        )
-        return a.to_command(system_prompt_suffix=suffix)
+        return a.to_command_with_identity()
 
     # Parts 1 & 3: monitor PTY output via WebsocketTerminal (no WS connection)
     # after_restart re-injects the initial message so the agent has a task after recovery
@@ -446,22 +371,15 @@ async def _spawn_headless_agent(agent, project, cwd: str, initial_message: str) 
         ready_event.set()
         await deliver_pending_relay_messages(agent.id)
 
-    # Notify the frontend if it's already connected
-    conn_manager: ConnectionManager = app().make("connections")
-    ws_bridge = conn_manager.find_by_cwd(cwd)
-    if ws_bridge:
-        try:
-            await ws_bridge.write(
-                json.dumps(
-                    {
-                        "type": "agent_triggered",
-                        "agent_id": agent.id,
-                        "message": initial_message,
-                    }
-                )
-            )
-        except Exception:
-            pass
+    await ConnectionManager.push_json(
+        app().make("connections"),
+        cwd,
+        {
+            "type": "agent_triggered",
+            "agent_id": agent.id,
+            "message": initial_message,
+        },
+    )
 
     # Wait for the process to exit
     while terminal.is_alive():

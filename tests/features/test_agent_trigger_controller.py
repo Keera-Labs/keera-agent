@@ -11,7 +11,6 @@ from fastapi_startkit.application import app
 from fastapi_startkit.masoniteorm.testing import DatabaseTransaction
 
 from app.controllers.agent_trigger_controller import _build_relay_instructions, _mark_agent_working
-from app.controllers.terminal_controller import _build_identity_suffix
 from app.models.Agent import Agent
 from databases.factories.agent_factory import AgentFactory
 from databases.factories.project_factory import ProjectFactory
@@ -205,21 +204,17 @@ class TestBuildIdentitySuffix(TestCase):
     """
 
     def test_identity_suffix_uses_sender_agent_id(self):
-        """Must say sender_agent_id, not from_agent_id."""
-        suffix = _build_identity_suffix(42)
+        suffix = Agent.identity_suffix_for(42)
         self.assertIn("sender_agent_id", suffix)
         self.assertNotIn("from_agent_id", suffix)
 
     def test_identity_suffix_references_send_message_to_agent(self):
-        """Must reference the correct MCP tool name."""
-        suffix = _build_identity_suffix(42)
+        suffix = Agent.identity_suffix_for(42)
         self.assertIn("send_message_to_agent", suffix)
-        # Old stale name 'relay calls' should not appear
         self.assertNotIn("relay calls", suffix)
 
     def test_identity_suffix_includes_agent_id(self):
-        """Suffix must embed the agent's own numeric ID."""
-        suffix = _build_identity_suffix(99)
+        suffix = Agent.identity_suffix_for(99)
         self.assertIn("99", suffix)
 
 

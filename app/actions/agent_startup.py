@@ -1,12 +1,14 @@
-import json
+import asyncio
 import logging
 import os
 
 from fastapi_startkit.application import app
 
 from app.actions.agent_status_action import broadcast_sidebar_agent_change
+from app.actions.relay_delivery import deliver_pending_relay_messages
 from app.models.Agent import Agent
 from app.models.Project import Project
+from app.terminal.connection_manager import ConnectionManager
 
 logger = logging.getLogger("keera.agents")
 
@@ -38,15 +40,15 @@ async def notify_startup_blocked(agent_id: int, prompt: str | None) -> None:
     if agent:
         await broadcast_sidebar_agent_change(agent)
     project = await Project.find(agent.project_id) if agent else None
-    bridge = (
-        app().make("connections").find_by_cwd(os.path.expanduser(project.path)) if project else None
-    )
-    if bridge:
-        try:
-            await bridge.write(
-                json.dumps(
-                    {"type": "agent_startup_blocked", "agent_id": agent_id, "prompt": prompt}
-                )
-            )
-        except Exception:
-            pass
+    if project:
+        await ConnectionManager.push_json(
+            app().make("connections"),
+            os.path.expanduser(project.path),
+            {"type": "agent_startup_blocked", "agent_id": agent_id, "prompt": prompt},
+        )
+
+
+async def signal_ready_and_relay(event: asyncio.Event, agent_id: int, terminal) -> None:
+    await wait_for_agent_cli(terminal, agent_id)
+    event.set()
+    await deliver_pending_relay_messages(agent_id)

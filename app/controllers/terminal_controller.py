@@ -7,9 +7,8 @@ import uuid
 from fastapi import Query, WebSocket
 from fastapi_startkit.application import app
 
-from app.actions.agent_startup import wait_for_agent_cli
+from app.actions.agent_startup import signal_ready_and_relay
 from app.actions.claude_hook_action import agent_env
-from app.actions.relay_delivery import deliver_pending_relay_messages
 from app.domain.settings.services.terminal_launch_service import TerminalLaunchService
 from app.infrastructure.services.vcs.git.repository_state import RepositoryNotReady
 from app.models.Agent import Agent
@@ -22,15 +21,6 @@ from app.terminal.claude_monitor import make_claude_session_monitor
 from app.terminal.cli_supervisor import supervise_cli
 from app.terminal.manager import TerminalManager
 from app.terminal.readiness import mark_booting
-
-
-def _build_identity_suffix(agent_id: int) -> str:
-    """Return the system-prompt suffix that tells a WS-connected agent its own ID
-    and the correct parameter name to use when calling send_message_to_agent."""
-    return (
-        f"\n\n## Your identity\nYour agent ID is {agent_id}. "
-        f"When other agents ask you to report back, always use this ID as `sender_agent_id` in send_message_to_agent calls."
-    )
 
 
 def _is_git_repo(path: str) -> bool:
@@ -181,10 +171,10 @@ async def _spawn_agent_session(
     terminal = terminal_manager.get(session_id)
 
     ready_event = mark_booting(session_id)
-    asyncio.create_task(_signal_ready_and_relay(ready_event, agent_record.id, terminal))
+    asyncio.create_task(signal_ready_and_relay(ready_event, agent_record.id, terminal))
 
     def build_cmd(a):
-        return a.to_command(system_prompt_suffix=_build_identity_suffix(a.id))
+        return a.to_command_with_identity()
 
     monitor = make_claude_session_monitor(
         agent_id=agent_record.id,
@@ -203,9 +193,3 @@ async def _spawn_agent_session(
         auto_send=supervisor.launch_line(build_cmd(agent_record)).encode() + b"\n",
     )
     return session_id
-
-
-async def _signal_ready_and_relay(event: asyncio.Event, agent_id: int, terminal) -> None:
-    await wait_for_agent_cli(terminal, agent_id)
-    event.set()
-    await deliver_pending_relay_messages(agent_id)
