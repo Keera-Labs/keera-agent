@@ -11,6 +11,7 @@ _NO_CONV = re.compile(
     rb"No conversation found to continue|No previous sessions found for this project", re.IGNORECASE
 )
 _ANSI = re.compile(rb"\x1b\[[0-9;]*[a-zA-Z]|\x1b\][^\x07]*\x07|\x1b[^[]")
+MONITORED_TAIL_BYTES = 8192
 
 
 def make_claude_session_monitor(
@@ -39,6 +40,7 @@ def make_claude_session_monitor(
         nonlocal detected, confirmed
         buf.extend(data)
         plain = _ANSI.sub(b"", bytes(buf))
+        del buf[:-MONITORED_TAIL_BYTES]
         if not detected and _NO_CONV.search(plain):
             detected = True
             # Hold relay messages until the restarted CLI is up.
